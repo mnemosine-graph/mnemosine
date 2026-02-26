@@ -1,0 +1,82 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ExtractionOutput",
+  "description": "Output generico dell'estrazione di entità e relazioni da un testo, indipendente dal dominio.",
+  "type": "object",
+  "required": ["entities", "relations"],
+  "additionalProperties": false,
+
+  "properties": {
+
+    "entities": {
+      "type": "array",
+      "description": "Lista dei nodi estratti dal testo",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "class", "text_span", "properties"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identificativo univoco del nodo, slug leggibile generato in estrazione",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "examples": ["paziente_marco_bianchi", "diagnosi_ansia_generalizzata"]
+          },
+          "name": {
+            "type": "string",
+            "description": "Etichetta leggibile che identifica il nodo nel grafo",
+            "examples": ["Marco Bianchi", "Disturbo d'Ansia Generalizzata"]
+          },
+          "class": {
+            "type": "string",
+            "description": "Nome della classe dell'ontologia a cui appartiene l'entità (PascalCase)",
+            "examples": ["Paziente", "Diagnosi", "FiguraRelazionale"]
+          },
+          "text_span": {
+            "type": "string",
+            "description": "Porzione di testo originale da cui è stata estratta l'entità",
+            "examples": ["la paziente", "Disturbo Bipolare", "il compagno"]
+          },
+          "properties": {
+            "type": "object",
+            "description": "Attributi dell'entità estratti dal testo, conformi alle properties della classe nell'ontologia. Includere solo le proprietà effettivamente presenti nel testo.",
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+
+    "relations": {
+      "type": "array",
+      "description": "Lista degli archi estratti dal testo",
+      "items": {
+        "type": "object",
+        "required": ["relation", "from_id", "to_id"],
+        "additionalProperties": false,
+        "properties": {
+          "relation": {
+            "type": "string",
+            "description": "Nome della relazione dell'ontologia (camelCase)",
+            "examples": ["haDiagnosi", "presentaSintomo", "haRelazioneCon"]
+          },
+          "from_id": {
+            "type": "string",
+            "description": "id del nodo di partenza (deve corrispondere a un id presente in entities)",
+            "examples": ["paziente_marco_bianchi"]
+          },
+          "to_id": {
+            "type": "string",
+            "description": "id del nodo di arrivo (deve corrispondere a un id presente in entities)",
+            "examples": ["diagnosi_ansia_generalizzata"]
+          },
+          "text_span": {
+            "type": "string",
+            "description": "Porzione di testo originale che segnala la relazione (facoltativo)",
+            "examples": ["è stato diagnosticato con", "soffre di", "parla della moglie"]
+          }
+        }
+      }
+    }
+
+  }
+}
