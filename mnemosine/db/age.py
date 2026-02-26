@@ -1,0 +1,196 @@
+from __future__ import annotations
+
+import asyncio
+import json
+from functools import partial
+
+import psycopg2
+import psycopg2.extras
+
+from mnemosine.config import settings
+
+
+def _sync_execute(sql: str, params: tuple[object, ...] = ()) -> list[dict[str, object]]:
+    """Execute a Cypher/AGE query synchronously via psycopg2.
+
+    AGE requires psycopg2 because asyncpg does not natively handle AGE custom types.
+    Called via run_in_executor to avoid blocking the event loop.
+
+    Args:
+        sql: SQL string (typically a cypher() call).
+        params: Optional positional parameters.
+
+    Returns:
+        List of row dicts, or empty list for non-SELECT statements.
+    """
+    conn = psycopg2.connect(settings.database_url)
+    conn.autocommit = True
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("LOAD 'age'")
+            cur.execute('SET search_path = ag_catalog, "$user", public')
+            cur.execute(sql, params)
+            try:
+                return [dict(r) for r in cur.fetchall()]
+            except psycopg2.ProgrammingError:
+                return []
+    finally:
+        conn.close()
+
+
+async def age_execute(sql: str, params: tuple[object, ...] = ()) -> list[dict[str, object]]:
+    """Execute an AGE/Cypher query in a thread pool executor.
+
+    Args:
+        sql: SQL string wrapping a cypher() call.
+        params: Optional positional parameters.
+
+    Returns:
+        List of row dicts from the query result.
+    """
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(None, partial(_sync_execute, sql, params))
+
+
+async def create_graph(graph_id: str) -> None:
+    """Create a new named AGE graph for the given graph_id.
+
+    Args:
+        graph_id: UUID string of the knowledge graph.
+    """
+    graph_name = _graph_name(graph_id)
+    await age_execute(f"SELECT create_graph('{graph_name}')")
+
+
+async def drop_graph(graph_id: str) -> None:
+    """Drop the AGE named graph and all its data.
+
+    Args:
+        graph_id: UUID string of the knowledge graph.
+    """
+    graph_name = _graph_name(graph_id)
+    await age_execute(f"SELECT drop_graph('{graph_name}', true)")
+
+
+def build_merge_entity_query(
+    graph_name: str,
+    entity_id: str,
+    entity_class: str,
+    properties: dict[str, object],
+) -> tuple[str, tuple[object, ...]]:
+    """Build a Cypher MERGE query for upserting an entity node.
+
+    Args:
+        graph_name: The AGE named graph (e.g. 'graph_abc123').
+        entity_id: Unique slug identifier for the entity.
+        entity_class: Ontology class name (PascalCase label).
+        properties: Key-value properties to set on the node.
+
+    Returns:
+        Tuple of (sql_string, params_tuple).
+    """
+    props_json = json.dumps(properties)
+    sql = f"""
+        SELECT * FROM cypher('{graph_name}', $$
+            MERGE (n:{entity_class} {{id: '{entity_id}'}})
+            SET n += {props_json}
+            RETURN n
+        $$) AS (n agtype)
+    """
+    return sql, ()
+
+
+def build_merge_edge_query(
+    graph_name: str,
+    from_id: str,
+    to_id: str,
+    relation: str,
+) -> tuple[str, tuple[object, ...]]:
+    """Build a Cypher MERGE query for upserting a directed edge.
+
+    Args:
+        graph_name: The AGE named graph.
+        from_id: Source entity id.
+        to_id: Target entity id.
+        relation: Relation type name (camelCase).
+
+    Returns:
+        Tuple of (sql_string, params_tuple).
+    """
+    sql = f"""
+        SELECT * FROM cypher('{graph_name}', $$
+            MATCH (a {{id: '{from_id}'}}), (b {{id: '{to_id}'}})
+            MERGE (a)-[:{relation}]->(b)
+            RETURN a, b
+        $$) AS (a agtype, b agtype)
+    """
+    return sql, ()
+
+
+async def merge_entity(
+    graph_id: str,
+    entity_id: str,
+    entity_class: str,
+    properties: dict[str, object],
+) -> None:
+    """Upsert an entity node in the AGE graph.
+
+    Args:
+        graph_id: UUID string of the knowledge graph.
+        entity_id: Unique slug identifier for the entity.
+        entity_class: Ontology class name (label).
+        properties: Properties to set/update on the node.
+    """
+    graph_name = _graph_name(graph_id)
+    sql, params = build_merge_entity_query(graph_name, entity_id, entity_class, properties)
+    await age_execute(sql, params)
+
+
+async def merge_edge(
+    graph_id: str,
+    from_id: str,
+    to_id: str,
+    relation: str,
+) -> None:
+    """Upsert a directed edge in the AGE graph.
+
+    Args:
+        graph_id: UUID string of the knowledge graph.
+        from_id: Source entity id.
+        to_id: Target entity id.
+        relation: Relation type name.
+    """
+    graph_name = _graph_name(graph_id)
+    sql, params = build_merge_edge_query(graph_name, from_id, to_id, relation)
+    await age_execute(sql, params)
+
+
+async def khop_query(
+    graph_id: str,
+    seed_ids: list[str],
+    max_hops: int,
+) -> list[dict[str, object]]:
+    """Return nodes and edges reachable within max_hops from any seed entity.
+
+    Args:
+        graph_id: UUID string of the knowledge graph.
+        seed_ids: List of entity id slugs to start traversal from.
+        max_hops: Maximum number of hops to traverse.
+
+    Returns:
+        List of row dicts with keys 's', 'r', 'n' (AGE agtype strings).
+    """
+    graph_name = _graph_name(graph_id)
+    seeds_str = ", ".join(f"'{s}'" for s in seed_ids)
+    sql = f"""
+        SELECT * FROM cypher('{graph_name}', $$
+            MATCH (s)-[r*1..{max_hops}]-(n)
+            WHERE s.id IN [{seeds_str}]
+            RETURN s, r, n
+        $$) AS (s agtype, r agtype, n agtype)
+    """
+    return await age_execute(sql)
+
+
+def _graph_name(graph_id: str) -> str:
+    return f"graph_{graph_id.replace('-', '_')}"
