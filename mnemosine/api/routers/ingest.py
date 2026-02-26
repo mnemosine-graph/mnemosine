@@ -48,10 +48,8 @@ async def get_job(job_id: str, x_api_key: str = Header()) -> dict[str, object]:
            FROM mnemosine_mgmt.ingestion_jobs WHERE id=$1""",
         job_id,
     )
-    # Check permission before revealing whether the job exists to avoid information disclosure.
-    # Unauthorized callers receive 403 regardless of whether the job ID is valid.
-    graph_id = str(row["graph_id"]) if row is not None else ""
-    await check_permission(x_api_key, graph_id, "write")
+    # Return 403 for non-existent jobs to avoid leaking job existence to unauthorized callers.
     if row is None:
-        raise HTTPException(status_code=404, detail="Job not found")
+        raise HTTPException(status_code=403, detail="Access denied")
+    await check_permission(x_api_key, str(row["graph_id"]), "write")
     return dict(row)
