@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 import structlog
 from fastapi import FastAPI
 
-from mnemosine.api.routers import graphs, ingest, ontology, query
+from mnemosine.api.routers import api_keys, graphs, ingest, ontology, query
 from mnemosine.db.postgres import close_pool, get_pool
 
 logger = structlog.get_logger()
@@ -28,6 +28,7 @@ app.include_router(graphs.router)
 app.include_router(ontology.router)
 app.include_router(ingest.router)
 app.include_router(query.router)
+app.include_router(api_keys.router)
 
 
 @app.get("/health")
