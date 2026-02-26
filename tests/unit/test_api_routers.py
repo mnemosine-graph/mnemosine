@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
@@ -36,28 +37,27 @@ def test_query_formats_returns_list() -> None:
 
 
 def test_list_api_keys_requires_master_key() -> None:
-    import os
-    os.environ["MASTER_KEY"] = "secret"
-    from mnemosine.api.main import app
-    client = TestClient(app)
-    response = client.get("/api-keys")
+    with patch.dict(os.environ, {"MASTER_KEY": "secret"}):
+        from mnemosine.api.main import app
+        client = TestClient(app)
+        response = client.get("/api-keys")
     assert response.status_code == 422  # header mancante
 
 
 def test_list_api_keys_wrong_master_key_returns_401() -> None:
-    import os
-    os.environ["MASTER_KEY"] = "secret"
-    from mnemosine.api.main import app
-    client = TestClient(app)
-    response = client.get("/api-keys", headers={"X-Master-Key": "wrong"})
+    with patch.dict(os.environ, {"MASTER_KEY": "secret"}):
+        from mnemosine.api.main import app
+        client = TestClient(app)
+        response = client.get("/api-keys", headers={"X-Master-Key": "wrong"})
     assert response.status_code == 401
 
 
 def test_create_api_key_with_master_key() -> None:
-    import os
-    os.environ["MASTER_KEY"] = "secret"
-    with patch("mnemosine.api.routers.api_keys.execute",
-               new_callable=AsyncMock, return_value="INSERT 1"):
+    with (
+        patch("mnemosine.api.routers.api_keys.execute",
+              new_callable=AsyncMock, return_value="INSERT 1"),
+        patch.dict(os.environ, {"MASTER_KEY": "secret"}),
+    ):
         from mnemosine.api.main import app
         client = TestClient(app)
         response = client.post(
