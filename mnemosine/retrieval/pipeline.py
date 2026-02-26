@@ -1,0 +1,92 @@
+from __future__ import annotations
+
+import litellm
+import structlog
+
+from mnemosine.llm.client import LLMClient
+from mnemosine.models.graph import LLMConfig
+from mnemosine.models.query import QueryRequest, QueryResponse
+from mnemosine.retrieval.formatters.base import Subgraph
+from mnemosine.retrieval.formatters.registry import formatter_registry
+from mnemosine.retrieval.seeder import get_seed_entities
+from mnemosine.retrieval.strategies.base import RetrievalStrategy
+from mnemosine.retrieval.strategies.hybrid import HybridStrategy
+from mnemosine.retrieval.strategies.khop import KHopStrategy
+from mnemosine.retrieval.strategies.pcst import PCSTStrategy
+
+logger = structlog.get_logger()
+
+
+def _get_strategy(name: str) -> type[RetrievalStrategy]:
+    strategies: dict[str, type[RetrievalStrategy]] = {
+        "khop": KHopStrategy,
+        "hybrid": HybridStrategy,
+        "pcst": PCSTStrategy,
+    }
+    return strategies.get(name, HybridStrategy)
+
+
+async def run_retrieval(
+    graph_id: str,
+    request: QueryRequest,
+    llm_config_dict: dict[str, object],
+) -> QueryResponse:
+    """Execute the full retrieval pipeline for a query.
+
+    Steps: embed query → seed entities → strategy → format → (optionally) generate answer.
+
+    Args:
+        graph_id: UUID string of the knowledge graph.
+        request: Query parameters including strategy, options, and output format.
+        llm_config_dict: LLMConfig serialised as a dict.
+
+    Returns:
+        QueryResponse with formatted subgraph and optional generated answer.
+    """
+    llm_config = LLMConfig.model_validate(llm_config_dict)
+    client = LLMClient(llm_config)
+
+    query_embedding = await client.embed(request.query)
+    seeds = await get_seed_entities(graph_id, query_embedding, top_k=request.options.top_k)
+
+    strategy_cls = _get_strategy(request.strategy)
+    strategy = strategy_cls()
+    subgraph: Subgraph = await strategy.retrieve(
+        graph_id=graph_id,
+        seed_entities=seeds,
+        max_hops=request.options.max_hops,
+        query_embedding=query_embedding,
+        top_k=request.options.top_k,
+    )
+
+    formatted = formatter_registry.format(request.output_format, subgraph)
+
+    answer: str | None = None
+    if request.generate:
+        subgraph_text = formatted if isinstance(formatted, str) else str(formatted)
+        prompt = (
+            f"Usa il seguente knowledge graph per rispondere alla domanda.\n\n"
+            f"Knowledge graph:\n{subgraph_text}\n\n"
+            f"Domanda: {request.query}"
+        )
+        cfg = llm_config.extraction
+        completion = await litellm.acompletion(
+            model=cfg.model,
+            api_key=cfg.api_key,
+            api_base=cfg.base_url,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        answer = str(completion.choices[0].message.content)
+
+    logger.info(
+        "retrieval.done",
+        graph_id=graph_id,
+        strategy=request.strategy,
+        entities=len(subgraph.entities),
+    )
+
+    return QueryResponse(
+        answer=answer,
+        subgraph=formatted,
+        sources=[e.id for e in subgraph.entities],
+    )
