@@ -1,0 +1,31 @@
+from __future__ import annotations
+
+from mnemosine.db.vector import vector_search
+from mnemosine.retrieval.formatters.base import SubgraphEntity
+
+
+async def get_seed_entities(
+    graph_id: str,
+    query_embedding: list[float],
+    top_k: int = 10,
+) -> list[SubgraphEntity]:
+    """Find the top-k most semantically similar entities to use as retrieval seeds.
+
+    Args:
+        graph_id: UUID string of the knowledge graph.
+        query_embedding: Embedding of the query.
+        top_k: Number of seed entities to return.
+
+    Returns:
+        List of SubgraphEntity objects ranked by similarity.
+    """
+    rows = await vector_search(graph_id, query_embedding, top_k=top_k)
+    return [
+        SubgraphEntity(
+            id=str(r["entity_id"]),
+            name=str(r["entity_name"]),
+            class_="",
+            properties={},
+        )
+        for r in rows
+    ]
