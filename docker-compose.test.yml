@@ -1,6 +1,8 @@
 services:
   postgres:
     image: apache/age:PG16_latest
+    tmpfs:
+      - /var/lib/postgresql/data
     environment:
       POSTGRES_USER: mnemosine_test
       POSTGRES_PASSWORD: mnemosine_test
@@ -15,6 +17,8 @@ services:
 
   redis:
     image: redis:7-alpine
+    tmpfs:
+      - /data
     ports:
       - "6380:6379"
     healthcheck:
