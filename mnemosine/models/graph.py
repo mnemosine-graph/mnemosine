@@ -27,5 +27,13 @@ class Graph(BaseModel):
 
 class ApiKey(BaseModel):
     key: str
+    name: str
+    created_at: datetime
+
+
+class RoleBinding(BaseModel):
+    id: uuid.UUID
+    api_key: str
     graph_id: uuid.UUID
+    role: str  # 'reader' | 'writer' | 'admin'
     created_at: datetime
