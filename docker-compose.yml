@@ -1,0 +1,56 @@
+services:
+  postgres:
+    image: apache/age:PG16_latest
+    environment:
+      POSTGRES_USER: mnemosine
+      POSTGRES_PASSWORD: mnemosine
+      POSTGRES_DB: mnemosine
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mnemosine"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://mnemosine:mnemosine@postgres:5432/mnemosine
+      REDIS_URL: redis://redis:6379/0
+      LOG_FORMAT: json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: .
+    command: celery -A mnemosine.ingestion.pipeline worker --loglevel=info
+    environment:
+      DATABASE_URL: postgresql://mnemosine:mnemosine@postgres:5432/mnemosine
+      REDIS_URL: redis://redis:6379/0
+      LOG_FORMAT: json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
