@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from mnemosine.api.deps import validate_api_key
+from mnemosine.api.deps import require_permission
 from mnemosine.db.postgres import execute, fetch_one
 from mnemosine.models.ontology import Ontology
 
@@ -14,13 +14,12 @@ class OntologyUploadRequest(BaseModel):
     yaml_content: str
 
 
-@router.put("/{graph_id}/ontology")
+@router.put("/{graph_id}/ontology", dependencies=[Depends(require_permission("write"))])
 async def upload_ontology(
     graph_id: str,
     body: OntologyUploadRequest,
-    _gid: str = Depends(validate_api_key),
 ) -> dict[str, str]:
-    """Upload or replace the ontology for a graph."""
+    """Upload or replace the ontology for a graph. Requires write permission."""
     try:
         Ontology.from_yaml(body.yaml_content)
     except Exception as exc:
@@ -37,11 +36,9 @@ async def upload_ontology(
     return {"status": "ok"}
 
 
-@router.get("/{graph_id}/ontology")
-async def get_ontology(
-    graph_id: str, _gid: str = Depends(validate_api_key)
-) -> dict[str, object]:
-    """Get the current ontology for a graph."""
+@router.get("/{graph_id}/ontology", dependencies=[Depends(require_permission("read"))])
+async def get_ontology(graph_id: str) -> dict[str, object]:
+    """Get the current ontology for a graph. Requires read permission."""
     row = await fetch_one(
         "SELECT yaml_content, updated_at FROM mnemosine_mgmt.ontologies WHERE graph_id=$1",
         graph_id,
