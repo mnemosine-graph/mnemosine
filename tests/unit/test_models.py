@@ -1,6 +1,9 @@
+from __future__ import annotations
+
 import pytest
-from mnemosine.models.ontology import Ontology
+
 from mnemosine.models.extraction import ExtractionOutput
+from mnemosine.models.ontology import Ontology
 from mnemosine.models.query import QueryRequest
 
 
