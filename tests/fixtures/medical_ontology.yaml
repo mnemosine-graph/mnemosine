@@ -1,0 +1,38 @@
+meta:
+  name: medical
+  description: "Medical ontology for testing"
+  version: "1.0.0"
+  language: it
+
+classes:
+  Patient:
+    description: "A patient"
+    examples: ["il paziente", "la paziente"]
+    properties:
+      - name: id
+        type: string
+        required: true
+      - name: name
+        type: string
+        required: true
+      - name: age
+        type: integer
+        required: false
+
+  Diagnosis:
+    description: "A medical diagnosis"
+    examples: ["diagnosi di", "affetto da"]
+    properties:
+      - name: id
+        type: string
+        required: true
+      - name: name
+        type: string
+        required: true
+
+relations:
+  hasDiagnosis:
+    description: "Patient has a diagnosis"
+    domain: [Patient]
+    range: [Diagnosis]
+    examples: ["è stato diagnosticato con", "presenta"]
