@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from mnemosine.api.deps import validate_api_key
+from mnemosine.api.deps import require_permission
 from mnemosine.db.postgres import fetch_one
 from mnemosine.models.query import QueryRequest, QueryResponse
 from mnemosine.retrieval.formatters.registry import formatter_registry
@@ -11,11 +11,10 @@ from mnemosine.retrieval.pipeline import run_retrieval
 router = APIRouter(prefix="/graphs", tags=["query"])
 
 
-@router.post("/{graph_id}/query", response_model=QueryResponse)
+@router.post("/{graph_id}/query", response_model=QueryResponse, dependencies=[Depends(require_permission("read"))])
 async def query_graph(
     graph_id: str,
     body: QueryRequest,
-    _gid: str = Depends(validate_api_key),
 ) -> QueryResponse:
     """Query a knowledge graph using the specified retrieval strategy."""
     graph_row = await fetch_one(
@@ -40,9 +39,9 @@ async def query_graph(
     )
 
 
-@router.get("/{graph_id}/query/formats")
+@router.get("/{graph_id}/query/formats", dependencies=[Depends(require_permission("read"))])
 async def list_formats(
-    graph_id: str, _gid: str = Depends(validate_api_key)
+    graph_id: str,
 ) -> dict[str, list[str]]:
     """List available output formats for query results."""
     return {"formats": formatter_registry.list_formats()}
