@@ -1,0 +1,31 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel
+
+
+class LLMProviderConfig(BaseModel):
+    provider: str
+    base_url: str
+    model: str
+    api_key: str
+
+
+class LLMConfig(BaseModel):
+    extraction: LLMProviderConfig
+    embedding: LLMProviderConfig
+
+
+class Graph(BaseModel):
+    id: uuid.UUID
+    name: str
+    llm_config: LLMConfig
+    created_at: datetime
+
+
+class ApiKey(BaseModel):
+    key: str
+    graph_id: uuid.UUID
+    created_at: datetime
