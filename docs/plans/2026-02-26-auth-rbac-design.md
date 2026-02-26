@@ -11,8 +11,8 @@ Sostituire il modello di autorizzazione attuale (API key 1:1 con graph_id) con u
 
 - **Master key** (env var) per operazioni amministrative
 - **API key** slegate dai graph, con accesso a più graph tramite role-binding
-- **Role** = set di permessi nominato
-- **RoleBinding** = lega una API key a un Role per un Graph specifico
+- **Role** = enum fisso nel codice (`reader`, `writer`, `admin`) — nessuna tabella DB
+- **RoleBinding** = lega una API key a un ruolo *per un Graph specifico*
 - **Typed payloads**: `LLMConfig` esplicito nella creazione del graph
 
 ---
@@ -27,26 +27,28 @@ Sostituire il modello di autorizzazione attuale (API key 1:1 con graph_id) con u
 | `write` | `PUT /graphs/{id}/ontology`, `POST /graphs/{id}/ingest`, `GET /jobs/{id}` |
 | `admin` | tutti i precedenti (riservato a usi futuri su operazioni di graph management) |
 
-### Role
+### Role (fissi nel codice)
 
-Un set di permessi nominato, riutilizzabile:
+I ruoli sono un enum — nessuna tabella DB:
 
-```
-Role "reader"  → permissions: ["read"]
-Role "writer"  → permissions: ["read", "write"]
-Role "owner"   → permissions: ["read", "write", "admin"]
+```python
+ROLE_PERMISSIONS = {
+    "reader": {"read"},
+    "writer": {"read", "write"},
+    "admin":  {"read", "write", "admin"},
+}
 ```
 
 ### RoleBinding
 
-Lega una API key a un Role *per un Graph specifico*:
+Lega una API key a un ruolo *per un Graph specifico*:
 
 ```
 RoleBinding: api_key="abc" + role="writer" + graph="uuid-1"
 RoleBinding: api_key="abc" + role="reader" + graph="uuid-2"
 ```
 
-La stessa API key ottiene permessi diversi su graph diversi. I permessi su un graph si ottengono aggregando tutti i ruoli bindati per quella chiave su quel graph.
+La stessa API key ottiene permessi diversi su graph diversi. I permessi su un graph si ottengono mappando il ruolo via `ROLE_PERMISSIONS`.
 
 ---
 
@@ -54,29 +56,21 @@ La stessa API key ottiene permessi diversi su graph diversi. I permessi su un gr
 
 ```sql
 -- Rimuovere graph_id da api_keys, aggiungere name
-ALTER TABLE mnemosine_mgmt.api_keys DROP COLUMN graph_id;
-ALTER TABLE mnemosine_mgmt.api_keys ADD COLUMN name TEXT NOT NULL DEFAULT '';
+ALTER TABLE mnemosine_mgmt.api_keys DROP COLUMN IF EXISTS graph_id;
+ALTER TABLE mnemosine_mgmt.api_keys ADD COLUMN IF NOT EXISTS name TEXT NOT NULL DEFAULT '';
 
--- Roles
-CREATE TABLE mnemosine_mgmt.roles (
-    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name        TEXT NOT NULL UNIQUE,
-    permissions TEXT[] NOT NULL,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
--- RoleBindings
-CREATE TABLE mnemosine_mgmt.role_bindings (
-    id        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    api_key   TEXT NOT NULL REFERENCES mnemosine_mgmt.api_keys(key) ON DELETE CASCADE,
-    role_id   UUID NOT NULL REFERENCES mnemosine_mgmt.roles(id) ON DELETE CASCADE,
-    graph_id  UUID NOT NULL REFERENCES mnemosine_mgmt.graphs(id) ON DELETE CASCADE,
+-- RoleBindings (role è un enum fisso: reader | writer | admin)
+CREATE TABLE IF NOT EXISTS mnemosine_mgmt.role_bindings (
+    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    api_key    TEXT NOT NULL REFERENCES mnemosine_mgmt.api_keys(key) ON DELETE CASCADE,
+    graph_id   UUID NOT NULL REFERENCES mnemosine_mgmt.graphs(id) ON DELETE CASCADE,
+    role       TEXT NOT NULL CHECK (role IN ('reader', 'writer', 'admin')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (api_key, role_id, graph_id)
+    UNIQUE (api_key, graph_id, role)
 );
 
-CREATE INDEX role_bindings_api_key_idx ON mnemosine_mgmt.role_bindings (api_key);
-CREATE INDEX role_bindings_graph_id_idx ON mnemosine_mgmt.role_bindings (graph_id);
+CREATE INDEX IF NOT EXISTS role_bindings_api_key_idx ON mnemosine_mgmt.role_bindings (api_key);
+CREATE INDEX IF NOT EXISTS role_bindings_graph_id_idx ON mnemosine_mgmt.role_bindings (graph_id);
 ```
 
 ---
@@ -106,12 +100,8 @@ GET    /api-keys                       → lista tutte le API key
 POST   /api-keys                       → crea API key (body: {name})
 DELETE /api-keys/{key}                 → revoca API key
 
-GET    /roles                          → lista tutti i ruoli
-POST   /roles                          → crea role (body: {name, permissions[]})
-DELETE /roles/{role_id}                → elimina role
-
 GET    /role-bindings                  → lista binding (query params: ?api_key=&graph_id=)
-POST   /role-bindings                  → crea binding (body: {api_key, role_id, graph_id})
+POST   /role-bindings                  → crea binding (body: {api_key, graph_id, role})
 DELETE /role-bindings/{binding_id}     → rimuovi binding
 ```
 
@@ -140,30 +130,34 @@ Lo stesso endpoint rileva quale header è presente:
 ## 6. Auth middleware (`deps.py`)
 
 ```python
+ROLE_PERMISSIONS: dict[str, set[str]] = {
+    "reader": {"read"},
+    "writer": {"read", "write"},
+    "admin":  {"read", "write", "admin"},
+}
+
 async def validate_master_key(x_master_key: str = Header()) -> None:
     if x_master_key != settings.master_key:
         raise HTTPException(status_code=401, detail="Invalid master key")
 
-async def require_permission(
-    graph_id: str,
-    permission: str,
-    x_api_key: str = Header(),
-) -> None:
+async def check_permission(api_key: str, graph_id: str, permission: str) -> None:
     """Verifica che la chiave abbia il permesso richiesto sul graph."""
     rows = await fetch_all(
-        """
-        SELECT r.permissions
-        FROM mnemosine_mgmt.role_bindings rb
-        JOIN mnemosine_mgmt.roles r ON r.id = rb.role_id
-        WHERE rb.api_key = $1 AND rb.graph_id = $2
-        """,
-        x_api_key, graph_id,
+        "SELECT role FROM mnemosine_mgmt.role_bindings WHERE api_key = $1 AND graph_id = $2",
+        api_key, graph_id,
     )
     if not rows:
         raise HTTPException(status_code=403, detail="Access denied")
-    all_perms = {p for row in rows for p in row["permissions"]}
+    all_perms = {p for row in rows for p in ROLE_PERMISSIONS.get(row["role"], set())}
     if permission not in all_perms:
         raise HTTPException(status_code=403, detail="Insufficient permissions")
+
+def require_permission(permission: str):
+    """Factory: ritorna una dependency FastAPI che legge graph_id dal path."""
+    async def _dep(request: Request, x_api_key: str = Header()) -> None:
+        graph_id = request.path_params.get("graph_id", "")
+        await check_permission(x_api_key, graph_id, permission)
+    return _dep
 ```
 
 Ogni router usa `Depends` con il permesso appropriato:
@@ -219,7 +213,6 @@ mnemosine/
 │   └── routers/
 │       ├── graphs.py                  # endpoint aggiornati + GET /graphs duale
 │       ├── api_keys.py                # nuovo router (era in graphs.py)
-│       ├── roles.py                   # nuovo router
 │       └── role_bindings.py           # nuovo router
 ├── models/
 │   └── graph.py                       # CreateGraphRequest con LLMConfig tipizzato
