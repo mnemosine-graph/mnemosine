@@ -11,7 +11,11 @@ from mnemosine.retrieval.pipeline import run_retrieval
 router = APIRouter(prefix="/graphs", tags=["query"])
 
 
-@router.post("/{graph_id}/query", response_model=QueryResponse, dependencies=[Depends(require_permission("read"))])
+@router.post(
+    "/{graph_id}/query",
+    response_model=QueryResponse,
+    dependencies=[Depends(require_permission("read"))],
+)
 async def query_graph(
     graph_id: str,
     body: QueryRequest,
