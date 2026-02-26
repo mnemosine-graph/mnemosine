@@ -12,7 +12,7 @@ from mnemosine.db.postgres import fetch_all
 ROLE_PERMISSIONS: dict[str, set[str]] = {
     "reader": {"read"},
     "writer": {"read", "write"},
-    "admin":  {"read", "write", "admin"},
+    "admin": {"read", "write", "admin"},
 }
 
 
@@ -61,8 +61,11 @@ def require_permission(permission: str) -> Callable[..., Coroutine[Any, Any, Non
     Returns:
         An async FastAPI dependency function.
     """
+
     async def _dep(request: Request, x_api_key: str = Header()) -> None:
-        graph_id = request.path_params.get("graph_id", "")
+        graph_id = request.path_params.get("graph_id")
+        if not graph_id:
+            raise HTTPException(status_code=500, detail="graph_id path parameter missing")
         await check_permission(x_api_key, graph_id, permission)
 
     return _dep

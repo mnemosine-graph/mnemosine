@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import yaml
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
@@ -22,7 +23,7 @@ async def upload_ontology(
     """Upload or replace the ontology for a graph. Requires write permission."""
     try:
         Ontology.from_yaml(body.yaml_content)
-    except Exception as exc:
+    except (ValueError, yaml.YAMLError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     await execute(
