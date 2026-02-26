@@ -11,21 +11,21 @@ from fastapi import HTTPException
 
 @pytest.mark.asyncio
 async def test_valid_master_key_passes() -> None:
-    os.environ["MASTER_KEY"] = "secret"
-    from mnemosine.config import Settings
-    with patch("mnemosine.api.deps.settings", Settings()):
-        from mnemosine.api.deps import validate_master_key
-        await validate_master_key("secret")  # must not raise
+    with patch.dict(os.environ, {"MASTER_KEY": "secret"}):
+        from mnemosine.config import Settings
+        with patch("mnemosine.api.deps.settings", Settings()):
+            from mnemosine.api.deps import validate_master_key
+            await validate_master_key("secret")  # must not raise
 
 
 @pytest.mark.asyncio
 async def test_invalid_master_key_raises_401() -> None:
-    os.environ["MASTER_KEY"] = "secret"
-    from mnemosine.config import Settings
-    with patch("mnemosine.api.deps.settings", Settings()):
-        from mnemosine.api.deps import validate_master_key
-        with pytest.raises(HTTPException) as exc_info:
-            await validate_master_key("wrong")
+    with patch.dict(os.environ, {"MASTER_KEY": "secret"}):
+        from mnemosine.config import Settings
+        with patch("mnemosine.api.deps.settings", Settings()):
+            from mnemosine.api.deps import validate_master_key
+            with pytest.raises(HTTPException) as exc_info:
+                await validate_master_key("wrong")
     assert exc_info.value.status_code == 401
 
 
@@ -70,3 +70,19 @@ async def test_admin_role_has_all_permissions() -> None:
     with patch("mnemosine.api.deps.fetch_all", new_callable=AsyncMock,
                return_value=[{"role": "admin"}]):
         await check_permission("api-key", "graph-uuid", "admin")  # must not raise
+
+
+# ── require_permission ─────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_require_permission_delegates_to_check_permission() -> None:
+    from unittest.mock import AsyncMock, MagicMock, patch
+    from mnemosine.api.deps import require_permission
+
+    mock_request = MagicMock()
+    mock_request.path_params = {"graph_id": "graph-uuid"}
+
+    dep = require_permission("write")
+    with patch("mnemosine.api.deps.check_permission", new_callable=AsyncMock) as mock_check:
+        await dep(request=mock_request, x_api_key="some-key")
+    mock_check.assert_awaited_once_with("some-key", "graph-uuid", "write")

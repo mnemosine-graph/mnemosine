@@ -66,3 +66,9 @@ def require_permission(permission: str) -> Callable[..., Coroutine[Any, Any, Non
         await check_permission(x_api_key, graph_id, permission)
 
     return _dep
+
+
+# Temporary stub — will be removed once all routers are migrated to require_permission
+async def validate_api_key(x_api_key: str = Header()) -> str:
+    """Deprecated. Use require_permission() instead."""
+    raise NotImplementedError("Use require_permission() or check_permission() instead")
