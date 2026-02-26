@@ -19,18 +19,20 @@ def test_list_bindings_requires_master_key() -> None:
 
 
 def test_create_binding_succeeds() -> None:
-    with patch("mnemosine.api.routers.role_bindings.execute",
-               new_callable=AsyncMock, return_value="INSERT 1"):
-        with patch.dict(os.environ, {"MASTER_KEY": "secret"}):
-            response = _client().post(
-                "/role-bindings",
-                json={
-                    "api_key": "key1",
-                    "graph_id": "00000000-0000-0000-0000-000000000001",
-                    "role": "writer",
-                },
-                headers={"X-Master-Key": "secret"},
-            )
+    with (
+        patch("mnemosine.api.routers.role_bindings.execute",
+              new_callable=AsyncMock, return_value="INSERT 1"),
+        patch.dict(os.environ, {"MASTER_KEY": "secret"}),
+    ):
+        response = _client().post(
+            "/role-bindings",
+            json={
+                "api_key": "key1",
+                "graph_id": "00000000-0000-0000-0000-000000000001",
+                "role": "writer",
+            },
+            headers={"X-Master-Key": "secret"},
+        )
     assert response.status_code == 201
     data = response.json()
     assert data["role"] == "writer"
@@ -47,9 +49,11 @@ def test_create_binding_invalid_role_returns_422() -> None:
 
 
 def test_list_bindings_filtered_by_api_key() -> None:
-    with patch("mnemosine.api.routers.role_bindings.fetch_all",
-               new_callable=AsyncMock, return_value=[]) as mock_fetch:
-        with patch.dict(os.environ, {"MASTER_KEY": "secret"}):
-            _client().get("/role-bindings?api_key=key1", headers={"X-Master-Key": "secret"})
+    with (
+        patch("mnemosine.api.routers.role_bindings.fetch_all",
+              new_callable=AsyncMock, return_value=[]) as mock_fetch,
+        patch.dict(os.environ, {"MASTER_KEY": "secret"}),
+    ):
+        _client().get("/role-bindings?api_key=key1", headers={"X-Master-Key": "secret"})
     call_args = mock_fetch.call_args
     assert "key1" in call_args.args

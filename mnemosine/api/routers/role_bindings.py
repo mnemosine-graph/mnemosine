@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import Literal
 
+import asyncpg
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
@@ -56,10 +57,10 @@ async def create_role_binding(body: CreateRoleBindingRequest) -> dict[str, objec
             body.graph_id,
             body.role,
         )
-    except Exception as exc:
+    except asyncpg.UniqueViolationError as exc:
         raise HTTPException(
             status_code=409,
-            detail="Binding already exists or invalid reference",
+            detail="Binding already exists",
         ) from exc
     return {
         "id": binding_id,
