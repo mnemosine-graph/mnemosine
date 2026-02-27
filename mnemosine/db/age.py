@@ -72,6 +72,23 @@ async def drop_graph(graph_id: str) -> None:
     await age_execute(f"SELECT drop_graph('{graph_name}', true)")
 
 
+def _to_cypher_map(properties: dict[str, object]) -> str:
+    """Convert a Python dict to an AGE/Cypher map literal.
+
+    AGE requires unquoted property keys and JSON-serialised values,
+    e.g. ``{id: 'p1', name: 'Mario Rossi'}`` rather than the JSON form
+    ``{"id": "p1", "name": "Mario Rossi"}``.
+
+    Args:
+        properties: Mapping of property names to values.
+
+    Returns:
+        AGE-compatible map literal string.
+    """
+    pairs = ", ".join(f"{k}: {json.dumps(v)}" for k, v in properties.items())
+    return "{" + pairs + "}"
+
+
 def build_merge_entity_query(
     graph_name: str,
     entity_id: str,
@@ -89,11 +106,11 @@ def build_merge_entity_query(
     Returns:
         Tuple of (sql_string, params_tuple).
     """
-    props_json = json.dumps(properties)
+    props_cypher = _to_cypher_map(properties)
     sql = f"""
         SELECT * FROM cypher('{graph_name}', $$
             MERGE (n:{entity_class} {{id: '{entity_id}'}})
-            SET n += {props_json}
+            SET n += {props_cypher}
             RETURN n
         $$) AS (n agtype)
     """

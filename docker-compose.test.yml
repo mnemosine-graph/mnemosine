@@ -1,8 +1,10 @@
 services:
   postgres:
     image: ghcr.io/mogui/postgres-pgvector-age:18
+    platform: linux/amd64
     tmpfs:
       - /var/lib/postgresql
+    command: postgres -c ssl=off
     environment:
       POSTGRES_USER: mnemosine_test
       POSTGRES_PASSWORD: mnemosine_test
@@ -10,10 +12,11 @@ services:
     ports:
       - "5433:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U mnemosine_test"]
+      test: ["CMD-SHELL", "pg_isready -U mnemosine_test -d mnemosine_test -q && psql -U mnemosine_test -d mnemosine_test -c 'SELECT 1' -q > /dev/null 2>&1"]
       interval: 5s
-      timeout: 5s
-      retries: 5
+      timeout: 10s
+      retries: 20
+      start_period: 30s
 
   redis:
     image: redis:7-alpine
@@ -44,7 +47,7 @@ services:
     ports:
       - "8001:8000"
     environment:
-      DATABASE_URL: postgresql://mnemosine_test:mnemosine_test@postgres:5432/mnemosine_test
+      DATABASE_URL: postgresql://mnemosine_test:mnemosine_test@postgres:5432/mnemosine_test?sslmode=disable
       REDIS_URL: redis://redis:6379/0
       LOG_FORMAT: json
       MASTER_KEY: secret
@@ -70,7 +73,7 @@ services:
     build: .
     command: uv run celery -A mnemosine.ingestion.pipeline worker --loglevel=info
     environment:
-      DATABASE_URL: postgresql://mnemosine_test:mnemosine_test@postgres:5432/mnemosine_test
+      DATABASE_URL: postgresql://mnemosine_test:mnemosine_test@postgres:5432/mnemosine_test?sslmode=disable
       REDIS_URL: redis://redis:6379/0
       LOG_FORMAT: json
       MASTER_KEY: secret
