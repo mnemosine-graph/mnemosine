@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from mnemosine.api.deps import require_permission
@@ -36,10 +38,13 @@ async def query_graph(
             ),
         )
 
+    llm_config = graph_row["llm_config"]
+    if isinstance(llm_config, str):
+        llm_config = json.loads(llm_config)
     return await run_retrieval(
         graph_id=graph_id,
         request=body,
-        llm_config_dict=dict(graph_row["llm_config"]),
+        llm_config_dict=dict(llm_config),
     )
 
 

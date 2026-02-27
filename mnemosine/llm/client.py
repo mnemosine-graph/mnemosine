@@ -112,6 +112,11 @@ class LLMClient:
             api_key=cfg.api_key,
             api_base=cfg.base_url,
             input=[text],
+            encoding_format="float",
         )
-        result: list[float] = response.data[0].embedding
+        item = response.data[0]
+        if isinstance(item, dict):
+            result: list[float] = item["embedding"]
+        else:
+            result = item.embedding
         return result

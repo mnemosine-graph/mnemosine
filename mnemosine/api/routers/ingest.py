@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import uuid
 
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -36,7 +37,10 @@ async def ingest(graph_id: str, body: IngestRequest) -> dict[str, str]:
         job_id,
         graph_id,
     )
-    ingest_task.delay(graph_id, body.text, dict(graph_row["llm_config"]), job_id)
+    llm_config = graph_row["llm_config"]
+    if isinstance(llm_config, str):
+        llm_config = json.loads(llm_config)
+    ingest_task.delay(graph_id, body.text, dict(llm_config), job_id)
     return {"job_id": job_id}
 
 

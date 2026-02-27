@@ -209,5 +209,57 @@ async def khop_query(
     return await age_execute(sql)
 
 
+async def fetch_edges_between(
+    graph_id: str,
+    node_ids: list[str],
+) -> list[dict[str, object]]:
+    """Return all direct edges between a given set of nodes.
+
+    Args:
+        graph_id: UUID string of the knowledge graph.
+        node_ids: List of entity id slugs whose inter-edges should be fetched.
+
+    Returns:
+        List of row dicts with keys 'from_id', 'rel_type', 'to_id' (AGE agtypes).
+    """
+    if not node_ids:
+        return []
+    graph_name = _graph_name(graph_id)
+    ids_str = ", ".join(f"'{nid}'" for nid in node_ids)
+    sql = f"""
+        SELECT * FROM cypher('{graph_name}', $$
+            MATCH (a)-[r]->(b)
+            WHERE a.id IN [{ids_str}] AND b.id IN [{ids_str}]
+            RETURN a.id, type(r), b.id
+        $$) AS (from_id agtype, rel_type agtype, to_id agtype)
+    """
+    return await age_execute(sql)
+
+
+def agtype_to_str(value: object) -> str:
+    """Parse an AGE scalar agtype value to a Python string.
+
+    AGE returns scalar property values as JSON-encoded strings, e.g.
+    ``'"person_mario"'`` for a string property.  This function strips the
+    JSON encoding and returns the raw string value.
+
+    Args:
+        value: Raw agtype value from psycopg2 (typically a Python string).
+
+    Returns:
+        The decoded string, or empty string for None/unparseable values.
+    """
+    if value is None:
+        return ""
+    s = str(value)
+    try:
+        parsed = json.loads(s)
+        if isinstance(parsed, str):
+            return parsed
+    except (json.JSONDecodeError, ValueError):
+        pass
+    return s
+
+
 def _graph_name(graph_id: str) -> str:
     return f"graph_{graph_id.replace('-', '_')}"
