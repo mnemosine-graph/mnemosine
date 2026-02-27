@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import UTC
+
 import pytest
 
 from mnemosine.models.extraction import ExtractionOutput
@@ -79,24 +81,26 @@ def test_query_request_defaults():
 
 
 def test_role_binding_model() -> None:
-    from mnemosine.models.graph import RoleBinding
     import uuid
-    from datetime import datetime, timezone
+    from datetime import datetime
+
+    from mnemosine.models.graph import RoleBinding
 
     rb = RoleBinding(
         id=uuid.uuid4(),
         api_key="abc",
         graph_id=uuid.uuid4(),
         role="writer",
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
     )
     assert rb.role == "writer"
 
 
 def test_api_key_model_has_name_not_graph_id() -> None:
-    from mnemosine.models.graph import ApiKey
-    from datetime import datetime, timezone
+    from datetime import datetime
 
-    key = ApiKey(key="abc", name="test-key", created_at=datetime.now(timezone.utc))
+    from mnemosine.models.graph import ApiKey
+
+    key = ApiKey(key="abc", name="test-key", created_at=datetime.now(UTC))
     assert key.name == "test-key"
     assert not hasattr(key, "graph_id")

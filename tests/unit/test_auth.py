@@ -6,7 +6,6 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from fastapi import HTTPException
 
-
 # ── validate_master_key ────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
@@ -45,9 +44,8 @@ async def test_permission_denied_when_no_bindings() -> None:
     from mnemosine.api.deps import check_permission
 
     with patch("mnemosine.api.deps.fetch_all", new_callable=AsyncMock,
-               return_value=[]):
-        with pytest.raises(HTTPException) as exc_info:
-            await check_permission("api-key", "graph-uuid", "read")
+               return_value=[]), pytest.raises(HTTPException) as exc_info:
+        await check_permission("api-key", "graph-uuid", "read")
     assert exc_info.value.status_code == 403
 
 
@@ -57,9 +55,8 @@ async def test_permission_denied_when_role_insufficient() -> None:
 
     # reader does not have 'write'
     with patch("mnemosine.api.deps.fetch_all", new_callable=AsyncMock,
-               return_value=[{"role": "reader"}]):
-        with pytest.raises(HTTPException) as exc_info:
-            await check_permission("api-key", "graph-uuid", "write")
+               return_value=[{"role": "reader"}]), pytest.raises(HTTPException) as exc_info:
+        await check_permission("api-key", "graph-uuid", "write")
     assert exc_info.value.status_code == 403
 
 
@@ -77,6 +74,7 @@ async def test_admin_role_has_all_permissions() -> None:
 @pytest.mark.asyncio
 async def test_require_permission_delegates_to_check_permission() -> None:
     from unittest.mock import AsyncMock, MagicMock, patch
+
     from mnemosine.api.deps import require_permission
 
     mock_request = MagicMock()
