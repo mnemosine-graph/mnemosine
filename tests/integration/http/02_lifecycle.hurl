@@ -84,6 +84,8 @@ Content-Type: application/json
   "output_format": "json"
 }
 HTTP 200
+[Asserts]
+jsonpath "$.subgraph" exists
 
 # ── 8. Delete graph (cleanup) ─────────────────────────────────────────────────
 DELETE {{base_url}}/graphs/{{graph_id}}

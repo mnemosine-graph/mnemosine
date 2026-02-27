@@ -7,6 +7,7 @@ from typing import cast
 import asyncpg
 
 from mnemosine.config import settings
+from mnemosine.exceptions import DatabaseConnectionError
 
 _pool: asyncpg.Pool | None = None
 
@@ -43,7 +44,7 @@ async def get_pool() -> asyncpg.Pool:
                 if attempt < _MAX_POOL_RETRIES - 1:
                     await asyncio.sleep(_POOL_RETRY_DELAY)
         else:
-            raise RuntimeError(
+            raise DatabaseConnectionError(
                 f"Could not connect to database after {_MAX_POOL_RETRIES} attempts"
             ) from last_exc
     assert _pool is not None  # the for/else above guarantees this
