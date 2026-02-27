@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 
 import structlog
 from celery import Celery
@@ -124,7 +125,7 @@ def ingest_task(
                 """UPDATE mnemosine_mgmt.ingestion_jobs
                    SET status='completed', completed_at=now(), result=$1
                    WHERE id=$2""",
-                result,
+                json.dumps(result),
                 job_id,
             )
         except Exception as exc:

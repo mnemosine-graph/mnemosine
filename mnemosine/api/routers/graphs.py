@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import uuid
 
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -80,7 +81,7 @@ async def create_graph_endpoint(body: CreateGraphRequest) -> dict[str, str]:
         "INSERT INTO mnemosine_mgmt.graphs (id, name, llm_config) VALUES ($1, $2, $3)",
         graph_id,
         body.name,
-        body.llm_config.model_dump(),
+        json.dumps(body.llm_config.model_dump()),
     )
     await create_graph(graph_id)
     return {"graph_id": graph_id}
