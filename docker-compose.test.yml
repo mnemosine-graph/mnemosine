@@ -1,8 +1,8 @@
 services:
   postgres:
-    image: apache/age:PG16_latest
+    image: ghcr.io/mogui/postgres-pgvector-age:18
     tmpfs:
-      - /var/lib/postgresql/data
+      - /var/lib/postgresql
     environment:
       POSTGRES_USER: mnemosine_test
       POSTGRES_PASSWORD: mnemosine_test
@@ -26,3 +26,54 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  llm-mock:
+    build: tests/integration/llm_mock
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build: .
+    ports:
+      - "8001:8000"
+    environment:
+      DATABASE_URL: postgresql://mnemosine_test:mnemosine_test@postgres:5432/mnemosine_test
+      REDIS_URL: redis://redis:6379/0
+      LOG_FORMAT: json
+      MASTER_KEY: secret
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      llm-mock:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready')"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  worker:
+    build: .
+    command: uv run celery -A mnemosine.ingestion.pipeline worker --loglevel=info
+    environment:
+      DATABASE_URL: postgresql://mnemosine_test:mnemosine_test@postgres:5432/mnemosine_test
+      REDIS_URL: redis://redis:6379/0
+      LOG_FORMAT: json
+      MASTER_KEY: secret
+    depends_on:
+      api:
+        condition: service_healthy
