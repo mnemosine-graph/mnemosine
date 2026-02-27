@@ -5,36 +5,49 @@ dotenv: ['.env']
 tasks:
   dev:
     desc: "Start Docker Compose stack in dev mode"
-    cmd: docker compose up --build
+    cmds:
+      - docker compose up --build
 
   test:
     desc: "Run unit tests"
-    cmd: MASTER_KEY=${MASTER_KEY:-secret} uv run pytest tests/unit/ -v
+    cmds:
+      - MASTER_KEY=${MASTER_KEY:-secret} uv run pytest tests/unit/ -v
 
-  test:int:
-    desc: "Run integration tests (requires Docker)"
-    cmd: uv run pytest tests/integration/ -v -m integration
+  test:http:
+    desc: "Run hurl integration tests against full Docker stack"
+    cmds:
+      - defer: docker compose -f docker-compose.test.yml down
+      - docker compose -f docker-compose.test.yml up -d --build --wait
+      - hurl --variable base_url=http://localhost:8001 --variable master_key=secret tests/integration/http/*.hurl --test
 
   lint:
     desc: "Run ruff check + mypy"
-    cmd: uv run ruff check . && uv run mypy mnemosine/
+    cmds:
+      - uv run ruff check .
+      - uv run mypy mnemosine/
 
   format:
     desc: "Format code with ruff"
-    cmd: uv run ruff format .
+    cmds:
+      - uv run ruff format .
 
   fix:
     desc: "Auto-fix lint issues and format"
-    cmd: uv run ruff check --fix . && uv run ruff format .
+    cmds:
+      - uv run ruff check --fix .
+      - uv run ruff format .
 
   build:
     desc: "Build Docker image"
-    cmd: docker compose build
+    cmds:
+      - docker compose build
 
   migrate:
     desc: "Apply DB migrations"
-    cmd: uv run python -m mnemosine.db.init
+    cmds:
+      - uv run python -m mnemosine.db.init
 
   worker:
     desc: "Start Celery worker locally"
-    cmd: uv run celery -A mnemosine.ingestion.pipeline worker --loglevel=info
+    cmds:
+      - uv run celery -A mnemosine.ingestion.pipeline worker --loglevel=info
