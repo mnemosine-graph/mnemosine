@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -23,3 +23,15 @@ class QueryResponse(BaseModel):
     answer: str | None = None
     subgraph: str | dict | None = None
     sources: list[str] = []
+
+
+class CypherQueryRequest(BaseModel):
+    cypher: str
+    output_format: str = "json"
+
+
+class CypherQueryResponse(BaseModel):
+    rows: list[dict[str, Any]]
+    columns: list[str]
+    count: int
+    formatted: str | None = None

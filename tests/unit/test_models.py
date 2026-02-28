@@ -6,7 +6,7 @@ import pytest
 
 from mnemosine.models.extraction import ExtractionOutput
 from mnemosine.models.ontology import Ontology
-from mnemosine.models.query import QueryRequest
+from mnemosine.models.query import CypherQueryRequest, CypherQueryResponse, QueryRequest
 
 
 def test_ontology_parses_valid_yaml():
@@ -104,3 +104,24 @@ def test_api_key_model_has_name_not_graph_id() -> None:
     key = ApiKey(key="abc", name="test-key", created_at=datetime.now(UTC))
     assert key.name == "test-key"
     assert not hasattr(key, "graph_id")
+
+
+class TestCypherQueryModels:
+
+    def test_request_defaults(self) -> None:
+        req = CypherQueryRequest(cypher="MATCH (n) RETURN n")
+        assert req.output_format == "json"
+
+    def test_request_custom_format(self) -> None:
+        req = CypherQueryRequest(cypher="MATCH (n) RETURN n", output_format="text")
+        assert req.output_format == "text"
+
+    def test_response_minimal(self) -> None:
+        resp = CypherQueryResponse(rows=[], columns=["n"], count=0)
+        assert resp.formatted is None
+
+    def test_response_with_formatted(self) -> None:
+        resp = CypherQueryResponse(
+            rows=[{"n": "x"}], columns=["n"], count=1, formatted="n\n---\nx"
+        )
+        assert resp.formatted is not None
