@@ -45,6 +45,7 @@ _TRAILING_CLAUSES_RE = re.compile(
 _AS_RE = re.compile(r"\bAS\s+(\w+)\s*$", re.IGNORECASE)
 _IDENTIFIER_RE = re.compile(r"^(\w+)$")
 _PROPERTY_RE = re.compile(r"^(\w+)\.(\w+)$")
+_DISTINCT_RE = re.compile(r"^\s*DISTINCT\s+", re.IGNORECASE)
 
 
 def _split_respecting_parens(text: str) -> list[str]:
@@ -102,6 +103,8 @@ def parse_return_columns(cypher: str) -> list[str]:
     if trailing:
         after_return = after_return[: trailing.start()]
 
+    after_return = _DISTINCT_RE.sub("", after_return)
+
     items = _split_respecting_parens(after_return)
     columns: list[str] = []
 
@@ -124,5 +127,8 @@ def parse_return_columns(cypher: str) -> list[str]:
             continue
 
         columns.append(f"col_{idx}")
+
+    if not columns:
+        raise CypherValidationError("RETURN clause contains no columns")
 
     return columns

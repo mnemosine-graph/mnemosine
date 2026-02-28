@@ -131,3 +131,10 @@ class TestParseReturnColumns:
     def test_function_with_multiple_args(self) -> None:
         cols = parse_return_columns("MATCH p = (a)-[*]->(b) RETURN coalesce(a.name, a.id) AS label")
         assert cols == ["label"]
+
+    def test_return_distinct(self) -> None:
+        assert parse_return_columns("MATCH (n)-[r]->(m) RETURN DISTINCT n, r, m") == ["n", "r", "m"]
+
+    def test_rejects_empty_return_clause(self) -> None:
+        with pytest.raises(CypherValidationError, match="no columns"):
+            parse_return_columns("MATCH (n) RETURN")
