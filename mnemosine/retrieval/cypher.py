@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 
 from mnemosine.exceptions import CypherValidationError
@@ -132,3 +133,44 @@ def parse_return_columns(cypher: str) -> list[str]:
         raise CypherValidationError("RETURN clause contains no columns")
 
     return columns
+
+
+_AGTYPE_SUFFIX_RE = re.compile(r"::(vertex|edge|path)\s*$")
+
+
+def build_cypher_wrapper(graph_name: str, cypher: str, columns: list[str]) -> str:
+    """Build the AGE SQL wrapper for a Cypher query.
+
+    Args:
+        graph_name: AGE named graph (e.g. 'graph_abc_123').
+        cypher: The raw Cypher query.
+        columns: Column names extracted from the RETURN clause.
+
+    Returns:
+        Complete SQL string ready for age_execute().
+    """
+    col_decl = ", ".join(f"{c} agtype" for c in columns)
+    return f"SELECT * FROM cypher('{graph_name}', $$ {cypher} $$) AS ({col_decl})"
+
+
+def deserialize_agtype_row(row: dict[str, object]) -> dict[str, object]:
+    """Deserialize agtype string values in a result row to Python objects.
+
+    Args:
+        row: Dict from psycopg2 with string-encoded agtype values.
+
+    Returns:
+        Dict with values deserialized via json.loads where possible.
+    """
+    result: dict[str, object] = {}
+    for key, val in row.items():
+        if val is None:
+            result[key] = None
+            continue
+        s = str(val)
+        s = _AGTYPE_SUFFIX_RE.sub("", s)
+        try:
+            result[key] = json.loads(s)
+        except (json.JSONDecodeError, ValueError):
+            result[key] = s
+    return result

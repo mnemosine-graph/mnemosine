@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from mnemosine.exceptions import CypherValidationError
-from mnemosine.retrieval.cypher import parse_return_columns, validate_cypher_readonly
+from mnemosine.retrieval.cypher import build_cypher_wrapper, deserialize_agtype_row, parse_return_columns, validate_cypher_readonly
 
 
 class TestValidateCypherReadonly:
@@ -138,3 +138,53 @@ class TestParseReturnColumns:
     def test_rejects_empty_return_clause(self) -> None:
         with pytest.raises(CypherValidationError, match="no columns"):
             parse_return_columns("MATCH (n) RETURN")
+
+
+class TestBuildCypherWrapper:
+    """Tests for AGE SQL wrapper generation."""
+
+    def test_basic_wrapper(self) -> None:
+        sql = build_cypher_wrapper("graph_abc", "MATCH (n) RETURN n", ["n"])
+        assert "cypher('graph_abc'" in sql
+        assert "MATCH (n) RETURN n" in sql
+        assert "AS (n agtype)" in sql
+
+    def test_multiple_columns(self) -> None:
+        sql = build_cypher_wrapper(
+            "graph_abc", "MATCH (n)-[r]->(m) RETURN n, r, m", ["n", "r", "m"]
+        )
+        assert "AS (n agtype, r agtype, m agtype)" in sql
+
+
+class TestDeserializeAgtypeRow:
+    """Tests for agtype row deserialization."""
+
+    def test_json_object(self) -> None:
+        row = {"n": '{"id": "person_1", "name": "Mario"}'}
+        result = deserialize_agtype_row(row)
+        assert result == {"n": {"id": "person_1", "name": "Mario"}}
+
+    def test_json_string_scalar(self) -> None:
+        row = {"name": '"Mario"'}
+        result = deserialize_agtype_row(row)
+        assert result == {"name": "Mario"}
+
+    def test_json_number(self) -> None:
+        row = {"cnt": "42"}
+        result = deserialize_agtype_row(row)
+        assert result == {"cnt": 42}
+
+    def test_non_json_passthrough(self) -> None:
+        row = {"val": "not-json{"}
+        result = deserialize_agtype_row(row)
+        assert result == {"val": "not-json{"}
+
+    def test_none_value(self) -> None:
+        row = {"n": None}
+        result = deserialize_agtype_row(row)
+        assert result == {"n": None}
+
+    def test_agtype_vertex_suffix(self) -> None:
+        row = {"n": '{"id": 1, "label": "Person", "properties": {"name": "Mario"}}::vertex'}
+        result = deserialize_agtype_row(row)
+        assert result["n"]["label"] == "Person"
