@@ -153,6 +153,35 @@ def build_cypher_wrapper(graph_name: str, cypher: str, columns: list[str]) -> st
     return f"SELECT * FROM cypher('{graph_name}', $$ {cypher} $$) AS ({col_decl})"
 
 
+def format_rows_as_text(rows: list[dict[str, object]], columns: list[str]) -> str:
+    """Format query result rows as an ASCII table.
+
+    Args:
+        rows: List of row dicts with deserialized values.
+        columns: Ordered column names.
+
+    Returns:
+        Multi-line string with aligned columns separated by ' | '.
+    """
+    str_rows = [
+        [str(row.get(c, "")) for c in columns]
+        for row in rows
+    ]
+
+    widths = [len(c) for c in columns]
+    for sr in str_rows:
+        for i, val in enumerate(sr):
+            widths[i] = max(widths[i], len(val))
+
+    def _fmt_row(values: list[str]) -> str:
+        return " | ".join(v.ljust(w) for v, w in zip(values, widths))
+
+    header = _fmt_row(columns)
+    separator = "-+-".join("-" * w for w in widths)
+    lines = [header, separator, *(_fmt_row(sr) for sr in str_rows)]
+    return "\n".join(lines)
+
+
 def deserialize_agtype_row(row: dict[str, object]) -> dict[str, object]:
     """Deserialize agtype string values in a result row to Python objects.
 

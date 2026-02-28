@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from mnemosine.exceptions import CypherValidationError
-from mnemosine.retrieval.cypher import build_cypher_wrapper, deserialize_agtype_row, parse_return_columns, validate_cypher_readonly
+from mnemosine.retrieval.cypher import build_cypher_wrapper, deserialize_agtype_row, format_rows_as_text, parse_return_columns, validate_cypher_readonly
 
 
 class TestValidateCypherReadonly:
@@ -188,3 +188,24 @@ class TestDeserializeAgtypeRow:
         row = {"n": '{"id": 1, "label": "Person", "properties": {"name": "Mario"}}::vertex'}
         result = deserialize_agtype_row(row)
         assert result["n"]["label"] == "Person"
+
+
+class TestFormatRowsAsText:
+    """Tests for the ASCII table formatter."""
+
+    def test_empty_rows(self) -> None:
+        result = format_rows_as_text([], ["n", "r"])
+        assert "n" in result
+        assert "r" in result
+
+    def test_single_row(self) -> None:
+        rows = [{"name": "Mario", "age": 30}]
+        result = format_rows_as_text(rows, ["name", "age"])
+        assert "Mario" in result
+        assert "30" in result
+
+    def test_column_headers_present(self) -> None:
+        rows = [{"a": 1}]
+        result = format_rows_as_text(rows, ["a"])
+        lines = result.strip().split("\n")
+        assert "a" in lines[0]
