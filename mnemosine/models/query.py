@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict
 
 from pydantic import BaseModel, Field
 
@@ -35,3 +35,13 @@ class CypherQueryResponse(BaseModel):
     columns: list[str]
     count: int
     formatted: str | None = None
+
+
+class _CypherQueryResultRequired(TypedDict):
+    rows: list[dict[str, Any]]
+    columns: list[str]
+    count: int
+
+
+class CypherQueryResult(_CypherQueryResultRequired, total=False):
+    formatted: str | None

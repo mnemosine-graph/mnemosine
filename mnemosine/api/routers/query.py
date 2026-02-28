@@ -7,7 +7,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from mnemosine.api.deps import require_permission
 from mnemosine.db.postgres import fetch_one
 from mnemosine.exceptions import CypherValidationError
-from mnemosine.models.query import CypherQueryRequest, CypherQueryResponse, QueryRequest, QueryResponse
+from mnemosine.models.query import (
+    CypherQueryRequest,
+    CypherQueryResponse,
+    QueryRequest,
+    QueryResponse,
+)
 from mnemosine.retrieval.cypher import execute_readonly_cypher
 from mnemosine.retrieval.formatters.registry import formatter_registry
 from mnemosine.retrieval.pipeline import run_retrieval
@@ -89,4 +94,9 @@ async def cypher_query(
     except CypherValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    return CypherQueryResponse(**result)
+    return CypherQueryResponse(
+        rows=result["rows"],
+        columns=result["columns"],
+        count=result["count"],
+        formatted=result.get("formatted"),
+    )

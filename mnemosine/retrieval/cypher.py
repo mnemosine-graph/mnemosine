@@ -5,6 +5,7 @@ import re
 
 from mnemosine.db.age import age_execute
 from mnemosine.exceptions import CypherValidationError
+from mnemosine.models.query import CypherQueryResult
 
 _WRITE_KEYWORDS = ("CREATE", "MERGE", "SET", "DETACH", "DELETE", "REMOVE", "DROP", "CALL")
 
@@ -41,9 +42,7 @@ def validate_cypher_readonly(cypher: str) -> None:
 
 
 _RETURN_RE = re.compile(r"\bRETURN\b", re.IGNORECASE)
-_TRAILING_CLAUSES_RE = re.compile(
-    r"\b(ORDER\s+BY|SKIP|LIMIT|UNION)\b", re.IGNORECASE
-)
+_TRAILING_CLAUSES_RE = re.compile(r"\b(ORDER\s+BY|SKIP|LIMIT|UNION)\b", re.IGNORECASE)
 _AS_RE = re.compile(r"\bAS\s+(\w+)\s*$", re.IGNORECASE)
 _IDENTIFIER_RE = re.compile(r"^(\w+)$")
 _PROPERTY_RE = re.compile(r"^(\w+)\.(\w+)$")
@@ -164,10 +163,7 @@ def format_rows_as_text(rows: list[dict[str, object]], columns: list[str]) -> st
     Returns:
         Multi-line string with aligned columns separated by ' | '.
     """
-    str_rows = [
-        [str(row.get(c, "")) for c in columns]
-        for row in rows
-    ]
+    str_rows = [[str(row.get(c, "")) for c in columns] for row in rows]
 
     widths = [len(c) for c in columns]
     for sr in str_rows:
@@ -214,7 +210,7 @@ async def execute_readonly_cypher(
     graph_id: str,
     cypher: str,
     output_format: str = "json",
-) -> dict[str, object]:
+) -> CypherQueryResult:
     """Validate, parse, execute a read-only Cypher query, and return results.
 
     Args:
@@ -236,7 +232,7 @@ async def execute_readonly_cypher(
     raw_rows = await age_execute(sql)
     rows = [deserialize_agtype_row(r) for r in raw_rows]
 
-    result: dict[str, object] = {
+    result: CypherQueryResult = {
         "rows": rows,
         "columns": columns,
         "count": len(rows),
