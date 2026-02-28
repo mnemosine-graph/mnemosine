@@ -36,3 +36,93 @@ def validate_cypher_readonly(cypher: str) -> None:
 
     if re.search(r"\bRETURN\s*\*", stripped, re.IGNORECASE):
         raise CypherValidationError("RETURN * is not supported — specify columns explicitly")
+
+
+_RETURN_RE = re.compile(r"\bRETURN\b", re.IGNORECASE)
+_TRAILING_CLAUSES_RE = re.compile(
+    r"\b(ORDER\s+BY|SKIP|LIMIT|UNION)\b", re.IGNORECASE
+)
+_AS_RE = re.compile(r"\bAS\s+(\w+)\s*$", re.IGNORECASE)
+_IDENTIFIER_RE = re.compile(r"^(\w+)$")
+_PROPERTY_RE = re.compile(r"^(\w+)\.(\w+)$")
+
+
+def _split_respecting_parens(text: str) -> list[str]:
+    """Split text by commas, but ignore commas inside parentheses.
+
+    Args:
+        text: The text to split (the part after RETURN, before ORDER BY/LIMIT/etc).
+
+    Returns:
+        List of trimmed expression strings.
+    """
+    parts: list[str] = []
+    depth = 0
+    current: list[str] = []
+    for ch in text:
+        if ch == "(":
+            depth += 1
+            current.append(ch)
+        elif ch == ")":
+            depth -= 1
+            current.append(ch)
+        elif ch == "," and depth == 0:
+            parts.append("".join(current).strip())
+            current = []
+        else:
+            current.append(ch)
+    remainder = "".join(current).strip()
+    if remainder:
+        parts.append(remainder)
+    return parts
+
+
+def parse_return_columns(cypher: str) -> list[str]:
+    """Extract column names from the RETURN clause of a Cypher query.
+
+    Args:
+        cypher: Raw Cypher query string (must contain RETURN).
+
+    Returns:
+        List of column name strings suitable for the AGE AS declaration.
+
+    Raises:
+        CypherValidationError: If no RETURN clause is found.
+    """
+    stripped = _strip_string_literals(cypher)
+
+    matches = list(_RETURN_RE.finditer(stripped))
+    if not matches:
+        raise CypherValidationError("Query must contain a RETURN clause")
+
+    last_return = matches[-1]
+    after_return = stripped[last_return.end() :]
+
+    trailing = _TRAILING_CLAUSES_RE.search(after_return)
+    if trailing:
+        after_return = after_return[: trailing.start()]
+
+    items = _split_respecting_parens(after_return)
+    columns: list[str] = []
+
+    for idx, item in enumerate(items):
+        item = item.strip()
+
+        as_match = _AS_RE.search(item)
+        if as_match:
+            columns.append(as_match.group(1))
+            continue
+
+        ident_match = _IDENTIFIER_RE.match(item)
+        if ident_match:
+            columns.append(ident_match.group(1))
+            continue
+
+        prop_match = _PROPERTY_RE.match(item)
+        if prop_match:
+            columns.append(prop_match.group(2))
+            continue
+
+        columns.append(f"col_{idx}")
+
+    return columns

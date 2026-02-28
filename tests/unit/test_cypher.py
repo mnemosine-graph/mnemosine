@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from mnemosine.exceptions import CypherValidationError
-from mnemosine.retrieval.cypher import validate_cypher_readonly
+from mnemosine.retrieval.cypher import parse_return_columns, validate_cypher_readonly
 
 
 class TestValidateCypherReadonly:
@@ -81,3 +81,53 @@ class TestValidateCypherReadonly:
     def test_rejects_whitespace_only(self) -> None:
         with pytest.raises(CypherValidationError, match="RETURN"):
             validate_cypher_readonly("   ")
+
+
+class TestParseReturnColumns:
+    """Tests for the RETURN clause column-name parser."""
+
+    def test_single_identifier(self) -> None:
+        assert parse_return_columns("MATCH (n) RETURN n") == ["n"]
+
+    def test_multiple_identifiers(self) -> None:
+        assert parse_return_columns("MATCH (n)-[r]->(m) RETURN n, r, m") == ["n", "r", "m"]
+
+    def test_property_access(self) -> None:
+        assert parse_return_columns("MATCH (n) RETURN n.id, n.name") == ["id", "name"]
+
+    def test_alias_with_as(self) -> None:
+        assert parse_return_columns("MATCH (n) RETURN n.name AS nome") == ["nome"]
+
+    def test_function_with_alias(self) -> None:
+        assert parse_return_columns("MATCH (n) RETURN count(n) AS cnt") == ["cnt"]
+
+    def test_function_without_alias_gets_fallback(self) -> None:
+        assert parse_return_columns("MATCH (n) RETURN type(r)") == ["col_0"]
+
+    def test_mixed_expressions(self) -> None:
+        cols = parse_return_columns(
+            "MATCH (n)-[r]->(m) RETURN n, r.weight AS w, type(r), m.name"
+        )
+        assert cols == ["n", "w", "col_2", "name"]
+
+    def test_case_insensitive_return(self) -> None:
+        assert parse_return_columns("match (n) return n") == ["n"]
+
+    def test_case_insensitive_as(self) -> None:
+        assert parse_return_columns("MATCH (n) RETURN n.name as nome") == ["nome"]
+
+    def test_uses_last_return(self) -> None:
+        cypher = (
+            "MATCH (n) WHERE n.name = 'RETURN value' RETURN n.id"
+        )
+        assert parse_return_columns(cypher) == ["id"]
+
+    def test_with_limit_and_order(self) -> None:
+        cols = parse_return_columns(
+            "MATCH (n) RETURN n, n.age ORDER BY n.age LIMIT 5"
+        )
+        assert cols == ["n", "age"]
+
+    def test_function_with_multiple_args(self) -> None:
+        cols = parse_return_columns("MATCH p = (a)-[*]->(b) RETURN coalesce(a.name, a.id) AS label")
+        assert cols == ["label"]
