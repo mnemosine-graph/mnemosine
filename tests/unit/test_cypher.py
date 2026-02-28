@@ -73,3 +73,11 @@ class TestValidateCypherReadonly:
 
     def test_keyword_as_substring_not_blocked(self) -> None:
         validate_cypher_readonly("MATCH (n) WHERE n.dataset = 'foo' RETURN n")
+
+    def test_rejects_empty_string(self) -> None:
+        with pytest.raises(CypherValidationError, match="RETURN"):
+            validate_cypher_readonly("")
+
+    def test_rejects_whitespace_only(self) -> None:
+        with pytest.raises(CypherValidationError, match="RETURN"):
+            validate_cypher_readonly("   ")

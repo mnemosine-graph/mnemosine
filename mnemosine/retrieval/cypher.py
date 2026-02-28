@@ -6,7 +6,7 @@ from mnemosine.exceptions import CypherValidationError
 
 _WRITE_KEYWORDS = ("CREATE", "MERGE", "SET", "DETACH", "DELETE", "REMOVE", "DROP", "CALL")
 
-_STRING_LITERAL_RE = re.compile(r"""'[^']*'|"[^"]*\"""")
+_STRING_LITERAL_RE = re.compile(r"""'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*\"""")
 
 
 def _strip_string_literals(cypher: str) -> str:
