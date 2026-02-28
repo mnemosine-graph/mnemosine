@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 
+from mnemosine.db.age import age_execute
 from mnemosine.exceptions import CypherValidationError
 
 _WRITE_KEYWORDS = ("CREATE", "MERGE", "SET", "DETACH", "DELETE", "REMOVE", "DROP", "CALL")
@@ -174,7 +175,7 @@ def format_rows_as_text(rows: list[dict[str, object]], columns: list[str]) -> st
             widths[i] = max(widths[i], len(val))
 
     def _fmt_row(values: list[str]) -> str:
-        return " | ".join(v.ljust(w) for v, w in zip(values, widths))
+        return " | ".join(v.ljust(w) for v, w in zip(values, widths, strict=True))
 
     header = _fmt_row(columns)
     separator = "-+-".join("-" * w for w in widths)
@@ -202,4 +203,46 @@ def deserialize_agtype_row(row: dict[str, object]) -> dict[str, object]:
             result[key] = json.loads(s)
         except (json.JSONDecodeError, ValueError):
             result[key] = s
+    return result
+
+
+def _graph_name(graph_id: str) -> str:
+    return f"graph_{graph_id.replace('-', '_')}"
+
+
+async def execute_readonly_cypher(
+    graph_id: str,
+    cypher: str,
+    output_format: str = "json",
+) -> dict[str, object]:
+    """Validate, parse, execute a read-only Cypher query, and return results.
+
+    Args:
+        graph_id: UUID string of the knowledge graph.
+        cypher: Raw Cypher query string from user.
+        output_format: 'json' or 'text'.
+
+    Returns:
+        Dict with keys 'rows', 'columns', 'count', and optionally 'formatted'.
+
+    Raises:
+        CypherValidationError: If the query is not read-only or cannot be parsed.
+    """
+    validate_cypher_readonly(cypher)
+    columns = parse_return_columns(cypher)
+    graph_name = _graph_name(graph_id)
+    sql = build_cypher_wrapper(graph_name, cypher, columns)
+
+    raw_rows = await age_execute(sql)
+    rows = [deserialize_agtype_row(r) for r in raw_rows]
+
+    result: dict[str, object] = {
+        "rows": rows,
+        "columns": columns,
+        "count": len(rows),
+    }
+
+    if output_format == "text":
+        result["formatted"] = format_rows_as_text(rows, columns)
+
     return result
