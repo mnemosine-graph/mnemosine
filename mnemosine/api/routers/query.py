@@ -6,7 +6,9 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from mnemosine.api.deps import require_permission
 from mnemosine.db.postgres import fetch_one
-from mnemosine.models.query import QueryRequest, QueryResponse
+from mnemosine.exceptions import CypherValidationError
+from mnemosine.models.query import CypherQueryRequest, CypherQueryResponse, QueryRequest, QueryResponse
+from mnemosine.retrieval.cypher import execute_readonly_cypher
 from mnemosine.retrieval.formatters.registry import formatter_registry
 from mnemosine.retrieval.pipeline import run_retrieval
 
@@ -54,3 +56,37 @@ async def list_formats(
 ) -> dict[str, list[str]]:
     """List available output formats for query results."""
     return {"formats": formatter_registry.list_formats()}
+
+
+SUPPORTED_CYPHER_FORMATS = {"json", "text"}
+
+
+@router.post(
+    "/{graph_id}/query/cypher",
+    response_model=CypherQueryResponse,
+    dependencies=[Depends(require_permission("read"))],
+)
+async def cypher_query(
+    graph_id: str,
+    body: CypherQueryRequest,
+) -> CypherQueryResponse:
+    """Execute a read-only Cypher query against a knowledge graph."""
+    if body.output_format not in SUPPORTED_CYPHER_FORMATS:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Unsupported output_format '{body.output_format}' for Cypher queries. "
+                f"Supported: {sorted(SUPPORTED_CYPHER_FORMATS)}"
+            ),
+        )
+
+    try:
+        result = await execute_readonly_cypher(
+            graph_id=graph_id,
+            cypher=body.cypher,
+            output_format=body.output_format,
+        )
+    except CypherValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    return CypherQueryResponse(**result)

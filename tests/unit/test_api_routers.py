@@ -97,3 +97,30 @@ def test_get_graphs_without_any_key_returns_401() -> None:
         client = TestClient(app)
         response = client.get("/graphs")
     assert response.status_code == 401
+
+
+def test_cypher_query_rejects_write_query() -> None:
+    with (
+        patch("mnemosine.api.deps.fetch_all",
+              new_callable=AsyncMock, return_value=[{"role": "reader"}]),
+        patch.dict(os.environ, {"MASTER_KEY": "secret"}),
+    ):
+        from mnemosine.api.main import app
+        client = TestClient(app)
+        response = client.post(
+            "/graphs/test-uuid/query/cypher",
+            json={"cypher": "CREATE (n:Person {name: 'X'}) RETURN n"},
+            headers={"X-Api-Key": "test-key"},
+        )
+    assert response.status_code == 422
+    assert "CREATE" in response.json()["detail"]
+
+
+def test_cypher_query_requires_api_key() -> None:
+    from mnemosine.api.main import app
+    client = TestClient(app)
+    response = client.post(
+        "/graphs/test-uuid/query/cypher",
+        json={"cypher": "MATCH (n) RETURN n"},
+    )
+    assert response.status_code in (401, 422)
