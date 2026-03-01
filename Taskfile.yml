@@ -51,3 +51,21 @@ tasks:
     desc: "Start Celery worker locally"
     cmds:
       - uv run celery -A mnemosine.ingestion.pipeline worker --loglevel=info
+
+  admin:dev:
+    desc: "Start admin UI dev server"
+    dir: admin-ui
+    cmds:
+      - npm run dev -- --port 3000
+
+  admin:build:
+    desc: "Build admin UI for production"
+    dir: admin-ui
+    cmds:
+      - npm run build
+
+  admin:install:
+    desc: "Install admin UI dependencies"
+    dir: admin-ui
+    cmds:
+      - npm install

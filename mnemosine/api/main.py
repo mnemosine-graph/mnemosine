@@ -2,9 +2,12 @@ from __future__ import annotations
 
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import structlog
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from mnemosine.api.routers import api_keys, graphs, ingest, ontology, query, role_bindings, schema
 from mnemosine.db.postgres import close_pool, get_pool
@@ -50,3 +53,23 @@ async def ready() -> dict[str, str]:
         return {"status": "ok"}
     except Exception as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+# Serve admin UI static files
+_admin_dist = Path(__file__).resolve().parent.parent.parent / "admin-ui" / "dist"
+
+if _admin_dist.is_dir():
+    app.mount("/admin/assets", StaticFiles(directory=_admin_dist / "assets"), name="admin-assets")
+
+    @app.get("/admin/{full_path:path}")
+    async def admin_spa(full_path: str) -> FileResponse:
+        """Serve the admin SPA; fall back to index.html for client-side routing."""
+        file = _admin_dist / full_path
+        if file.is_file():
+            return FileResponse(file)
+        return FileResponse(_admin_dist / "index.html")
+
+    @app.get("/admin")
+    async def admin_root() -> FileResponse:
+        """Serve admin UI root."""
+        return FileResponse(_admin_dist / "index.html")
