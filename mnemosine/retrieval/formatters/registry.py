@@ -11,9 +11,7 @@ class FormatterRegistry:
     def __init__(self) -> None:
         self._formatters: dict[str, SubgraphFormatter] = {}
 
-    def register(
-        self, name: str
-    ) -> Callable[[type[SubgraphFormatter]], type[SubgraphFormatter]]:
+    def register(self, name: str) -> Callable[[type[SubgraphFormatter]], type[SubgraphFormatter]]:
         """Class decorator that registers a formatter under the given name.
 
         Args:
@@ -43,9 +41,7 @@ class FormatterRegistry:
             ValueError: If the formatter name is not registered.
         """
         if name not in self._formatters:
-            raise ValueError(
-                f"Unknown formatter: {name}. Available: {self.list_formats()}"
-            )
+            raise ValueError(f"Unknown formatter: {name}. Available: {self.list_formats()}")
         return self._formatters[name].format(subgraph)
 
     def list_formats(self) -> list[str]:

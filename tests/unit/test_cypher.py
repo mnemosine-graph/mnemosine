@@ -3,7 +3,13 @@ from __future__ import annotations
 import pytest
 
 from mnemosine.exceptions import CypherValidationError
-from mnemosine.retrieval.cypher import build_cypher_wrapper, deserialize_agtype_row, format_rows_as_text, parse_return_columns, validate_cypher_readonly
+from mnemosine.retrieval.cypher import (
+    build_cypher_wrapper,
+    deserialize_agtype_row,
+    format_rows_as_text,
+    parse_return_columns,
+    validate_cypher_readonly,
+)
 
 
 class TestValidateCypherReadonly:
@@ -50,14 +56,10 @@ class TestValidateCypherReadonly:
             validate_cypher_readonly("CALL db.labels() YIELD label RETURN label")
 
     def test_keyword_inside_string_not_blocked(self) -> None:
-        validate_cypher_readonly(
-            "MATCH (n) WHERE n.desc = 'DELETE this file' RETURN n"
-        )
+        validate_cypher_readonly("MATCH (n) WHERE n.desc = 'DELETE this file' RETURN n")
 
     def test_keyword_inside_double_quoted_string_not_blocked(self) -> None:
-        validate_cypher_readonly(
-            'MATCH (n) WHERE n.desc = "MERGE these records" RETURN n'
-        )
+        validate_cypher_readonly('MATCH (n) WHERE n.desc = "MERGE these records" RETURN n')
 
     def test_rejects_missing_return(self) -> None:
         with pytest.raises(CypherValidationError, match="RETURN"):
@@ -105,9 +107,7 @@ class TestParseReturnColumns:
         assert parse_return_columns("MATCH (n) RETURN type(r)") == ["col_0"]
 
     def test_mixed_expressions(self) -> None:
-        cols = parse_return_columns(
-            "MATCH (n)-[r]->(m) RETURN n, r.weight AS w, type(r), m.name"
-        )
+        cols = parse_return_columns("MATCH (n)-[r]->(m) RETURN n, r.weight AS w, type(r), m.name")
         assert cols == ["n", "w", "col_2", "name"]
 
     def test_case_insensitive_return(self) -> None:
@@ -117,15 +117,11 @@ class TestParseReturnColumns:
         assert parse_return_columns("MATCH (n) RETURN n.name as nome") == ["nome"]
 
     def test_uses_last_return(self) -> None:
-        cypher = (
-            "MATCH (n) WHERE n.name = 'RETURN value' RETURN n.id"
-        )
+        cypher = "MATCH (n) WHERE n.name = 'RETURN value' RETURN n.id"
         assert parse_return_columns(cypher) == ["id"]
 
     def test_with_limit_and_order(self) -> None:
-        cols = parse_return_columns(
-            "MATCH (n) RETURN n, n.age ORDER BY n.age LIMIT 5"
-        )
+        cols = parse_return_columns("MATCH (n) RETURN n, n.age ORDER BY n.age LIMIT 5")
         assert cols == ["n", "age"]
 
     def test_function_with_multiple_args(self) -> None:

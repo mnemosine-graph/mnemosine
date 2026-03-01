@@ -220,4 +220,4 @@ async def test_pcst_uses_actual_relation_types() -> None:
             "test-uuid", SEEDS, max_hops=2, query_embedding=[0.1] * 10
         )
     for rel in subgraph.relations:
-        assert rel.relation != "related", f"Expected real type, got hardcoded 'related'"
+        assert rel.relation != "related", "Expected real type, got hardcoded 'related'"

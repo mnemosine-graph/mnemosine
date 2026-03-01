@@ -75,5 +75,8 @@ async def upsert_embedding(
                       embedding   = EXCLUDED.embedding,
                       updated_at  = now()
         """,
-        graph_id, entity_id, entity_name, vec_str,
+        graph_id,
+        entity_id,
+        entity_name,
+        vec_str,
     )

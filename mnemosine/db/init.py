@@ -41,9 +41,7 @@ async def run_migrations() -> None:
             for r in await conn.fetch("SELECT filename FROM mnemosine_mgmt.migrations")
         }
 
-        migration_files = sorted(
-            f for f in os.listdir(MIGRATIONS_DIR) if f.endswith(".sql")
-        )
+        migration_files = sorted(f for f in os.listdir(MIGRATIONS_DIR) if f.endswith(".sql"))
 
         applied_count = 0
         for filename in migration_files:

@@ -17,8 +17,11 @@ async def test_run_retrieval_returns_response() -> None:
 
     with (
         patch("mnemosine.retrieval.pipeline.LLMClient") as mock_llm_cls,
-        patch("mnemosine.retrieval.pipeline.get_seed_entities",
-              new_callable=AsyncMock, return_value=mock_subgraph.entities),
+        patch(
+            "mnemosine.retrieval.pipeline.get_seed_entities",
+            new_callable=AsyncMock,
+            return_value=mock_subgraph.entities,
+        ),
         patch("mnemosine.retrieval.pipeline.HybridStrategy") as mock_strat_cls,
         patch("litellm.acompletion", new_callable=AsyncMock) as mock_completion,
     ):
@@ -35,15 +38,24 @@ async def test_run_retrieval_returns_response() -> None:
         mock_completion.return_value = mock_response
 
         from mnemosine.retrieval.pipeline import run_retrieval
+
         req = QueryRequest(query="chi è Mario?", strategy="hybrid")
         response = await run_retrieval(
             graph_id="test-uuid",
             request=req,
             llm_config_dict={
-                "extraction": {"provider": "openai", "base_url": "http://x",
-                               "model": "gpt-4o-mini", "api_key": "k"},
-                "embedding": {"provider": "openai", "base_url": "http://x",
-                              "model": "text-embedding-3-small", "api_key": "k"},
+                "extraction": {
+                    "provider": "openai",
+                    "base_url": "http://x",
+                    "model": "gpt-4o-mini",
+                    "api_key": "k",
+                },
+                "embedding": {
+                    "provider": "openai",
+                    "base_url": "http://x",
+                    "model": "text-embedding-3-small",
+                    "api_key": "k",
+                },
             },
         )
 

@@ -64,8 +64,13 @@ async def run_ingestion(
         nearby = await vector_search(graph_id, chunk_embedding, top_k=20)
         existing: list[ExtractionEntity] = [
             ExtractionEntity.model_validate(
-                {"id": str(r["entity_id"]), "name": str(r["entity_name"]),
-                 "class": "", "text_span": "", "properties": {}}
+                {
+                    "id": str(r["entity_id"]),
+                    "name": str(r["entity_name"]),
+                    "class": "",
+                    "text_span": "",
+                    "properties": {},
+                }
             )
             for r in nearby
         ]
@@ -73,9 +78,7 @@ async def run_ingestion(
         extracted = await client.extract(
             text=chunk.text,
             ontology_yaml=ontology_yaml,
-            existing_entities=[
-                {"id": e.id, "class_": e.class_, "name": e.name} for e in existing
-            ],
+            existing_entities=[{"id": e.id, "class_": e.class_, "name": e.name} for e in existing],
         )
 
         resolved = resolve_entities(extracted.entities, existing)
@@ -83,15 +86,11 @@ async def run_ingestion(
 
         embeddings: dict[str, list[float]] = {}
         for entity in resolved_output.entities:
-            embed_text = (
-                f"{entity.name} {' '.join(str(v) for v in entity.properties.values())}"
-            )
+            embed_text = f"{entity.name} {' '.join(str(v) for v in entity.properties.values())}"
             embeddings[entity.id] = await client.embed(embed_text)
 
         for entity in resolved_output.entities:
-            props: dict[str, object] = {
-                "id": entity.id, "name": entity.name, **entity.properties
-            }
+            props: dict[str, object] = {"id": entity.id, "name": entity.name, **entity.properties}
             await merge_entity(graph_id, entity.id, entity.class_, props)
             total_entities += 1
             if entity.id in embeddings:

@@ -58,9 +58,7 @@ class PCSTStrategy(RetrievalStrategy):
         similarities: dict[str, float] = {}
         if query_embedding:
             nearby = await vector_search(graph_id, query_embedding, top_k=max_nodes)
-            similarities = {
-                str(r["entity_id"]): float(str(r["similarity"])) for r in nearby
-            }
+            similarities = {str(r["entity_id"]): float(str(r["similarity"])) for r in nearby}
 
         # Step 4: Build an undirected simple graph for PCST (deduplicated edges).
         node_ids = all_ids

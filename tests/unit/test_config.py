@@ -10,8 +10,10 @@ from pydantic import ValidationError
 def test_settings_reads_master_key_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MASTER_KEY", "test-secret")
     import mnemosine.config as config_module
+
     importlib.reload(config_module)
     from mnemosine.config import Settings
+
     s = Settings()
     assert s.master_key == "test-secret"
 
@@ -21,6 +23,7 @@ def test_settings_requires_master_key() -> None:
     env_backup = os.environ.pop("MASTER_KEY", None)
     try:
         import mnemosine.config as config_module
+
         with pytest.raises(ValidationError):
             importlib.reload(config_module)
     finally:

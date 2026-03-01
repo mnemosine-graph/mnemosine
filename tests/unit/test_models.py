@@ -61,12 +61,15 @@ relations: {}
 def test_extraction_output_valid():
     data = {
         "entities": [
-            {"id": "person_mario", "name": "Mario", "class": "Person",
-             "text_span": "Mario", "properties": {}}
+            {
+                "id": "person_mario",
+                "name": "Mario",
+                "class": "Person",
+                "text_span": "Mario",
+                "properties": {},
+            }
         ],
-        "relations": [
-            {"relation": "knows", "from_id": "person_mario", "to_id": "person_mario"}
-        ]
+        "relations": [{"relation": "knows", "from_id": "person_mario", "to_id": "person_mario"}],
     }
     out = ExtractionOutput.model_validate(data)
     assert len(out.entities) == 1
@@ -107,7 +110,6 @@ def test_api_key_model_has_name_not_graph_id() -> None:
 
 
 class TestCypherQueryModels:
-
     def test_request_defaults(self) -> None:
         req = CypherQueryRequest(cypher="MATCH (n) RETURN n")
         assert req.output_format == "json"
@@ -121,7 +123,5 @@ class TestCypherQueryModels:
         assert resp.formatted is None
 
     def test_response_with_formatted(self) -> None:
-        resp = CypherQueryResponse(
-            rows=[{"n": "x"}], columns=["n"], count=1, formatted="n\n---\nx"
-        )
+        resp = CypherQueryResponse(rows=[{"n": "x"}], columns=["n"], count=1, formatted="n\n---\nx")
         assert resp.formatted is not None

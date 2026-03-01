@@ -40,9 +40,7 @@ async def test_run_ingestion_calls_merge_for_each_entity() -> None:
             return_value=[],
         ),
         patch("mnemosine.ingestion.pipeline.LLMClient") as mock_llm_cls,
-        patch(
-            "mnemosine.ingestion.pipeline.merge_entity", new_callable=AsyncMock
-        ) as mock_merge,
+        patch("mnemosine.ingestion.pipeline.merge_entity", new_callable=AsyncMock) as mock_merge,
         patch("mnemosine.ingestion.pipeline.merge_edge", new_callable=AsyncMock),
         patch("mnemosine.ingestion.pipeline.upsert_embedding", new_callable=AsyncMock),
         patch("mnemosine.ingestion.pipeline.execute", new_callable=AsyncMock),

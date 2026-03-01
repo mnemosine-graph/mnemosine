@@ -7,9 +7,7 @@ from mnemosine.models.extraction import ExtractionEntity
 def _entity(
     id: str, name: str, class_: str = "Person", props: dict[str, object] | None = None
 ) -> ExtractionEntity:
-    return ExtractionEntity(
-        id=id, name=name, class_=class_, text_span=name, properties=props or {}
-    )
+    return ExtractionEntity(id=id, name=name, class_=class_, text_span=name, properties=props or {})
 
 
 def test_exact_id_match_merges_properties() -> None:
