@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from mnemosine.db.age import build_merge_edge_query, build_merge_entity_query
+from mnemosine.db.age import build_fetch_nodes_query, build_merge_edge_query, build_merge_entity_query
 
 
 def test_build_merge_entity_query_contains_merge() -> None:
@@ -12,6 +12,13 @@ def test_build_merge_entity_query_contains_merge() -> None:
     )
     assert "MERGE" in sql
     assert "person_mario" in sql
+
+
+def test_build_fetch_nodes_query_contains_match_and_ids() -> None:
+    sql, _ = build_fetch_nodes_query("graph_abc", ["person_mario", "person_luigi"])
+    assert "MATCH" in sql
+    assert "person_mario" in sql
+    assert "person_luigi" in sql
 
 
 def test_build_merge_edge_query_contains_relation() -> None:

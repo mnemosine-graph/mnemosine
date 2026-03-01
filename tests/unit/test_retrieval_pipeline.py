@@ -23,6 +23,7 @@ async def test_run_retrieval_returns_response() -> None:
             return_value=mock_subgraph.entities,
         ),
         patch("mnemosine.retrieval.pipeline.HybridStrategy") as mock_strat_cls,
+        patch("mnemosine.retrieval.pipeline.fetch_nodes_by_ids", new_callable=AsyncMock, return_value=[]),
         patch("litellm.acompletion", new_callable=AsyncMock) as mock_completion,
     ):
         mock_strat = AsyncMock()
@@ -61,3 +62,50 @@ async def test_run_retrieval_returns_response() -> None:
 
     assert response.subgraph is not None
     assert response.sources == ["e1"]
+
+
+_FETCH_NODES_PATCH = "mnemosine.retrieval.pipeline.fetch_nodes_by_ids"
+
+_AGE_MARIO = '{"id": 1, "label": "Person", "properties": {"id": "person_mario", "name": "Mario", "age": 42}}'
+
+
+@pytest.mark.asyncio
+async def test_enrich_fills_class_for_isolated_seed() -> None:
+    """Entity with class_='' must receive class_ from AGE after enrich."""
+    from mnemosine.retrieval.pipeline import _enrich_incomplete_entities
+
+    entity = SubgraphEntity(id="person_mario", name="Mario", class_="", properties={})
+    subgraph = Subgraph(entities=[entity], relations=[])
+
+    with patch(_FETCH_NODES_PATCH, new_callable=AsyncMock, return_value=[{"n": _AGE_MARIO}]):
+        await _enrich_incomplete_entities("test-uuid", subgraph)
+
+    assert entity.class_ == "Person"
+
+
+@pytest.mark.asyncio
+async def test_enrich_fills_properties_for_isolated_seed() -> None:
+    """Entity with properties={} must receive properties from AGE after enrich."""
+    from mnemosine.retrieval.pipeline import _enrich_incomplete_entities
+
+    entity = SubgraphEntity(id="person_mario", name="Mario", class_="", properties={})
+    subgraph = Subgraph(entities=[entity], relations=[])
+
+    with patch(_FETCH_NODES_PATCH, new_callable=AsyncMock, return_value=[{"n": _AGE_MARIO}]):
+        await _enrich_incomplete_entities("test-uuid", subgraph)
+
+    assert entity.properties.get("age") == 42
+
+
+@pytest.mark.asyncio
+async def test_enrich_skips_age_call_when_all_entities_complete() -> None:
+    """No AGE query must be issued when every entity already has class_ and properties."""
+    from mnemosine.retrieval.pipeline import _enrich_incomplete_entities
+
+    entity = SubgraphEntity(id="person_mario", name="Mario", class_="Person", properties={"age": 42})
+    subgraph = Subgraph(entities=[entity], relations=[])
+
+    with patch(_FETCH_NODES_PATCH, new_callable=AsyncMock) as mock_fetch:
+        await _enrich_incomplete_entities("test-uuid", subgraph)
+
+    mock_fetch.assert_not_called()

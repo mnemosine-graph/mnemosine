@@ -53,7 +53,7 @@ class HybridStrategy(RetrievalStrategy):
                     entity_map[eid] = SubgraphEntity(
                         id=eid,
                         name=str(r["entity_name"]),
-                        class_="",
+                        class_=str(r["entity_class"]),
                         properties={},
                     )
             return Subgraph(entities=list(entity_map.values()), relations=khop_subgraph.relations)

@@ -1,15 +1,14 @@
 # tests/unit/test_role_bindings_router.py
 from __future__ import annotations
 
-import os
 from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
 
 
 def _client() -> TestClient:
-    with patch.dict(os.environ, {"MASTER_KEY": "secret"}):
-        from mnemosine.api.main import app
+    from mnemosine.api.main import app
+
     return TestClient(app)
 
 
@@ -25,7 +24,7 @@ def test_create_binding_succeeds() -> None:
             new_callable=AsyncMock,
             return_value="INSERT 1",
         ),
-        patch.dict(os.environ, {"MASTER_KEY": "secret"}),
+        patch("mnemosine.config.settings.master_key", "secret"),
     ):
         response = _client().post(
             "/role-bindings",
@@ -42,7 +41,7 @@ def test_create_binding_succeeds() -> None:
 
 
 def test_create_binding_invalid_role_returns_422() -> None:
-    with patch.dict(os.environ, {"MASTER_KEY": "secret"}):
+    with patch("mnemosine.config.settings.master_key", "secret"):
         response = _client().post(
             "/role-bindings",
             json={"api_key": "key1", "graph_id": "uuid", "role": "superuser"},
@@ -56,7 +55,7 @@ def test_list_bindings_filtered_by_api_key() -> None:
         patch(
             "mnemosine.api.routers.role_bindings.fetch_all", new_callable=AsyncMock, return_value=[]
         ) as mock_fetch,
-        patch.dict(os.environ, {"MASTER_KEY": "secret"}),
+        patch("mnemosine.config.settings.master_key", "secret"),
     ):
         _client().get("/role-bindings?api_key=key1", headers={"X-Master-Key": "secret"})
     call_args = mock_fetch.call_args

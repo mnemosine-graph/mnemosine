@@ -24,7 +24,7 @@ async def get_seed_entities(
         SubgraphEntity(
             id=str(r["entity_id"]),
             name=str(r["entity_name"]),
-            class_="",
+            class_=str(r["entity_class"]),
             properties={},
         )
         for r in rows

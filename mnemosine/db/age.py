@@ -182,6 +182,50 @@ async def merge_edge(
     await age_execute(sql, params)
 
 
+def build_fetch_nodes_query(
+    graph_name: str,
+    node_ids: list[str],
+) -> tuple[str, tuple[object, ...]]:
+    """Build a Cypher MATCH query to fetch nodes by their id slugs.
+
+    Args:
+        graph_name: The AGE named graph.
+        node_ids: List of entity id slugs to fetch.
+
+    Returns:
+        Tuple of (sql_string, params_tuple).
+    """
+    ids_str = ", ".join(f"'{nid}'" for nid in node_ids)
+    sql = f"""
+        SELECT * FROM cypher('{graph_name}', $$
+            MATCH (n)
+            WHERE n.id IN [{ids_str}]
+            RETURN n
+        $$) AS (n agtype)
+    """
+    return sql, ()
+
+
+async def fetch_nodes_by_ids(
+    graph_id: str,
+    node_ids: list[str],
+) -> list[dict[str, object]]:
+    """Fetch complete node data for a set of entity id slugs.
+
+    Args:
+        graph_id: UUID string of the knowledge graph.
+        node_ids: List of entity id slugs to fetch.
+
+    Returns:
+        List of row dicts with key 'n' (AGE agtype string).
+    """
+    if not node_ids:
+        return []
+    graph_name = _graph_name(graph_id)
+    sql, params = build_fetch_nodes_query(graph_name, node_ids)
+    return await age_execute(sql, params)
+
+
 async def khop_query(
     graph_id: str,
     seed_ids: list[str],

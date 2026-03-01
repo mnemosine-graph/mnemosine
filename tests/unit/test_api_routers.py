@@ -68,7 +68,7 @@ def test_create_api_key_with_master_key() -> None:
             new_callable=AsyncMock,
             return_value="INSERT 1",
         ),
-        patch.dict(os.environ, {"MASTER_KEY": "secret"}),
+        patch("mnemosine.config.settings.master_key", "secret"),
     ):
         from mnemosine.api.main import app
 
@@ -94,7 +94,7 @@ def test_create_graph_requires_master_key() -> None:
 def test_get_graphs_with_master_key_returns_all() -> None:
     with (
         patch("mnemosine.api.routers.graphs.fetch_all", new_callable=AsyncMock, return_value=[]),
-        patch.dict(os.environ, {"MASTER_KEY": "secret"}),
+        patch("mnemosine.config.settings.master_key", "secret"),
     ):
         from mnemosine.api.main import app
 

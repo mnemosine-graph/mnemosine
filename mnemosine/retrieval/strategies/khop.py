@@ -82,7 +82,7 @@ def _parse_entity_rows(
                 name = str(data.get("name", eid))
                 other_props = {k: v for k, v in data.items() if k not in ("id", "name", "label")}
 
-            if eid and eid not in entities:
+            if eid:
                 entities[eid] = SubgraphEntity(
                     id=eid,
                     name=name,

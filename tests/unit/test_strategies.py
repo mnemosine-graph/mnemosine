@@ -130,7 +130,7 @@ async def test_hybrid_includes_relations_from_khop() -> None:
 @pytest.mark.asyncio
 async def test_hybrid_merges_vector_results_without_losing_relations() -> None:
     """Vector-similar entities added by hybrid must not wipe out existing relations."""
-    vector_row = {"entity_id": "person_peach", "entity_name": "Peach", "similarity": 0.95}
+    vector_row = {"entity_id": "person_peach", "entity_name": "Peach", "entity_class": "Person", "similarity": 0.95}
     with (
         patch(_KHOP_PATCH, new_callable=AsyncMock, return_value=_KHOP_ROWS),
         patch(_FETCH_EDGES_PATCH, new_callable=AsyncMock, return_value=_EDGE_ROWS_MARIO_LUIGI),
@@ -142,6 +142,55 @@ async def test_hybrid_merges_vector_results_without_losing_relations() -> None:
     ids = {e.id for e in subgraph.entities}
     assert "person_peach" in ids
     assert len(subgraph.relations) >= 1
+
+
+@pytest.mark.asyncio
+async def test_khop_seed_class_enriched_from_age() -> None:
+    """Seeds that arrive with class_='' must be enriched with the label from AGE."""
+    bare_seeds = [SubgraphEntity(id="person_mario", name="Mario", class_="", properties={})]
+    with (
+        patch(_KHOP_PATCH, new_callable=AsyncMock, return_value=_KHOP_ROWS),
+        patch(_FETCH_EDGES_PATCH, new_callable=AsyncMock, return_value=[]),
+    ):
+        subgraph = await KHopStrategy().retrieve("test-uuid", bare_seeds, max_hops=2)
+    mario = next(e for e in subgraph.entities if e.id == "person_mario")
+    assert mario.class_ == "Person", f"Expected 'Person', got '{mario.class_}'"
+
+
+@pytest.mark.asyncio
+async def test_khop_seed_properties_enriched_from_age() -> None:
+    """Seeds that arrive with properties={} must be enriched with properties from AGE."""
+    node_with_props = '{"id": 1, "label": "Person", "properties": {"id": "person_mario", "name": "Mario", "age": 42}}'
+    rows = [{"s": node_with_props, "r": "[]", "n": _NODE_LUIGI}]
+    bare_seeds = [SubgraphEntity(id="person_mario", name="Mario", class_="", properties={})]
+    with (
+        patch(_KHOP_PATCH, new_callable=AsyncMock, return_value=rows),
+        patch(_FETCH_EDGES_PATCH, new_callable=AsyncMock, return_value=[]),
+    ):
+        subgraph = await KHopStrategy().retrieve("test-uuid", bare_seeds, max_hops=2)
+    mario = next(e for e in subgraph.entities if e.id == "person_mario")
+    assert mario.properties.get("age") == 42, f"Expected age=42, got {mario.properties}"
+
+
+@pytest.mark.asyncio
+async def test_hybrid_extra_entity_class_from_vector_search() -> None:
+    """Entities added by hybrid's vector search must carry entity_class, not ''."""
+    vector_row = {
+        "entity_id": "person_peach",
+        "entity_name": "Peach",
+        "entity_class": "Princess",
+        "similarity": 0.95,
+    }
+    with (
+        patch(_KHOP_PATCH, new_callable=AsyncMock, return_value=_KHOP_ROWS),
+        patch(_FETCH_EDGES_PATCH, new_callable=AsyncMock, return_value=[]),
+        patch(_HYBRID_VEC_PATCH, new_callable=AsyncMock, return_value=[vector_row]),
+    ):
+        subgraph = await HybridStrategy().retrieve(
+            "test-uuid", SEEDS, max_hops=2, query_embedding=[0.1] * 10
+        )
+    peach = next(e for e in subgraph.entities if e.id == "person_peach")
+    assert peach.class_ == "Princess", f"Expected 'Princess', got '{peach.class_}'"
 
 
 # ──────────────────────────────────────────────
