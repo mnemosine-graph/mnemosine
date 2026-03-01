@@ -101,7 +101,7 @@ _LLM_CONFIG_DICT: dict[str, object] = {
 
 
 def test_ingest_task_closes_pool_after_success() -> None:
-    """Pool must be closed after task completes so the next asyncio.run() gets a fresh event loop."""
+    """Pool must be closed after task completes so the next asyncio.run() gets a fresh loop."""
     with (
         patch("mnemosine.ingestion.pipeline.execute", new_callable=AsyncMock),
         patch(
@@ -117,7 +117,7 @@ def test_ingest_task_closes_pool_after_success() -> None:
 
 
 def test_ingest_task_closes_pool_after_failure() -> None:
-    """Pool must be closed even when ingestion raises, to prevent event-loop mismatch on next task."""
+    """Pool must be closed even when ingestion raises, to prevent event-loop mismatch."""
     with (
         patch("mnemosine.ingestion.pipeline.execute", new_callable=AsyncMock),
         patch(
@@ -126,8 +126,8 @@ def test_ingest_task_closes_pool_after_failure() -> None:
             side_effect=ValueError("extraction failed"),
         ),
         patch("mnemosine.ingestion.pipeline.close_pool", new_callable=AsyncMock) as mock_close,
+        pytest.raises(ValueError, match="extraction failed"),
     ):
-        with pytest.raises(ValueError, match="extraction failed"):
-            ingest_task.run("graph-id", "text", _LLM_CONFIG_DICT, "job-id")
+        ingest_task.run("graph-id", "text", _LLM_CONFIG_DICT, "job-id")
 
     mock_close.assert_awaited_once()

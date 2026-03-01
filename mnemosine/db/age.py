@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from functools import partial
 
 import psycopg2
 import psycopg2.extras
 
 from mnemosine.config import settings
+
+_AGTYPE_SUFFIX_RE = re.compile(r"::(vertex|edge|path)\s*$")
 
 
 def _sync_execute(sql: str, params: tuple[object, ...] = ()) -> list[dict[str, object]]:
@@ -278,6 +281,32 @@ async def fetch_edges_between(
         $$) AS (from_id agtype, rel_type agtype, to_id agtype)
     """
     return await age_execute(sql)
+
+
+def parse_agtype_vertex(raw: object) -> dict[str, object] | None:
+    """Parse an AGE vertex agtype value to a Python dict.
+
+    AGE returns vertex values as JSON objects optionally followed by a type
+    annotation suffix, e.g.
+    ``{"id": 1, "label": "Person", "properties": {...}}::vertex``.
+    This function strips the suffix before JSON-decoding.
+
+    Args:
+        raw: Raw agtype value from psycopg2 (typically a Python string).
+
+    Returns:
+        Parsed dict, or None if raw is None or cannot be parsed as a JSON object.
+    """
+    if raw is None:
+        return None
+    s = _AGTYPE_SUFFIX_RE.sub("", str(raw))
+    try:
+        result = json.loads(s)
+        if isinstance(result, dict):
+            return result
+    except (json.JSONDecodeError, TypeError):
+        pass
+    return None
 
 
 def agtype_to_str(value: object) -> str:

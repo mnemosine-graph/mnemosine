@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import re
 
-from mnemosine.db.age import age_execute
+from mnemosine.db.age import _AGTYPE_SUFFIX_RE, age_execute
 from mnemosine.exceptions import CypherValidationError
 from mnemosine.models.query import CypherQueryResult
 
@@ -133,9 +133,6 @@ def parse_return_columns(cypher: str) -> list[str]:
         raise CypherValidationError("RETURN clause contains no columns")
 
     return columns
-
-
-_AGTYPE_SUFFIX_RE = re.compile(r"::(vertex|edge|path)\s*$")
 
 
 def build_cypher_wrapper(graph_name: str, cypher: str, columns: list[str]) -> str:

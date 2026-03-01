@@ -33,7 +33,9 @@ async def write_extraction(
         entities_created += 1
 
         if entity.id in embeddings:
-            await upsert_embedding(graph_id, entity.id, entity.name, embeddings[entity.id])
+            await upsert_embedding(
+                graph_id, entity.id, entity.name, entity.class_, embeddings[entity.id]
+            )
 
     for relation in output.relations:
         await merge_edge(graph_id, relation.from_id, relation.to_id, relation.relation)

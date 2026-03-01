@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-import json
-
 import litellm
 import structlog
 
-from mnemosine.db.age import fetch_nodes_by_ids
+from mnemosine.db.age import fetch_nodes_by_ids, parse_agtype_vertex
 from mnemosine.llm.client import LLMClient
 from mnemosine.models.graph import LLMConfig
 from mnemosine.models.query import QueryRequest, QueryResponse
@@ -39,12 +37,8 @@ async def _enrich_incomplete_entities(graph_id: str, subgraph: Subgraph) -> None
     entity_map = {e.id: e for e in subgraph.entities}
 
     for row in rows:
-        raw = row.get("n")
-        if raw is None:
-            continue
-        try:
-            data: dict[str, object] = json.loads(str(raw))
-        except (json.JSONDecodeError, TypeError):
+        data = parse_agtype_vertex(row.get("n"))
+        if data is None:
             continue
 
         props = data.get("properties")

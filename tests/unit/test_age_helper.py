@@ -1,6 +1,11 @@
 from __future__ import annotations
 
-from mnemosine.db.age import build_fetch_nodes_query, build_merge_edge_query, build_merge_entity_query
+from mnemosine.db.age import (
+    build_fetch_nodes_query,
+    build_merge_edge_query,
+    build_merge_entity_query,
+    parse_agtype_vertex,
+)
 
 
 def test_build_merge_entity_query_contains_merge() -> None:
@@ -30,3 +35,29 @@ def test_build_merge_edge_query_contains_relation() -> None:
     )
     assert "MERGE" in sql
     assert "knows" in sql
+
+
+def test_parse_agtype_vertex_without_suffix() -> None:
+    """Vertex JSON without ::vertex suffix must be parsed to a dict."""
+    raw = '{"id": 1, "label": "Person", "properties": {"id": "person_mario", "name": "Mario"}}'
+    result = parse_agtype_vertex(raw)
+    assert isinstance(result, dict)
+    assert result.get("label") == "Person"
+
+
+def test_parse_agtype_vertex_with_suffix() -> None:
+    """Vertex JSON with ::vertex AGE type suffix must be parsed correctly."""
+    raw = (
+        '{"id": 1, "label": "Person", "properties": {"id": "person_mario", "name": "Mario"}}'
+        "::vertex"
+    )
+    result = parse_agtype_vertex(raw)
+    assert result is not None
+    assert result.get("label") == "Person"
+    assert isinstance(result.get("properties"), dict)
+
+
+def test_parse_agtype_vertex_returns_none_for_invalid() -> None:
+    """Non-JSON / None input must return None without raising."""
+    assert parse_agtype_vertex(None) is None
+    assert parse_agtype_vertex("not-json::vertex") is None

@@ -110,6 +110,22 @@ async def test_khop_deduplicates_relations() -> None:
     assert len(subgraph.relations) == 1
 
 
+@pytest.mark.asyncio
+async def test_khop_parses_vertex_with_agtype_suffix() -> None:
+    """AGE returns vertices with ::vertex suffix — khop must parse them correctly."""
+    node_mario_suffixed = _NODE_MARIO + "::vertex"
+    node_luigi_suffixed = _NODE_LUIGI + "::vertex"
+    rows = [{"s": node_mario_suffixed, "r": "[]", "n": node_luigi_suffixed}]
+    with (
+        patch(_KHOP_PATCH, new_callable=AsyncMock, return_value=rows),
+        patch(_FETCH_EDGES_PATCH, new_callable=AsyncMock, return_value=[]),
+    ):
+        subgraph = await KHopStrategy().retrieve("test-uuid", SEEDS, max_hops=2)
+    luigi = next((e for e in subgraph.entities if e.id == "person_luigi"), None)
+    assert luigi is not None, "person_luigi missing from subgraph"
+    assert luigi.class_ == "Person", f"Expected 'Person', got '{luigi.class_}'"
+
+
 # ──────────────────────────────────────────────
 # Hybrid
 # ──────────────────────────────────────────────
@@ -130,7 +146,12 @@ async def test_hybrid_includes_relations_from_khop() -> None:
 @pytest.mark.asyncio
 async def test_hybrid_merges_vector_results_without_losing_relations() -> None:
     """Vector-similar entities added by hybrid must not wipe out existing relations."""
-    vector_row = {"entity_id": "person_peach", "entity_name": "Peach", "entity_class": "Person", "similarity": 0.95}
+    vector_row = {
+        "entity_id": "person_peach",
+        "entity_name": "Peach",
+        "entity_class": "Person",
+        "similarity": 0.95,
+    }
     with (
         patch(_KHOP_PATCH, new_callable=AsyncMock, return_value=_KHOP_ROWS),
         patch(_FETCH_EDGES_PATCH, new_callable=AsyncMock, return_value=_EDGE_ROWS_MARIO_LUIGI),
@@ -160,7 +181,10 @@ async def test_khop_seed_class_enriched_from_age() -> None:
 @pytest.mark.asyncio
 async def test_khop_seed_properties_enriched_from_age() -> None:
     """Seeds that arrive with properties={} must be enriched with properties from AGE."""
-    node_with_props = '{"id": 1, "label": "Person", "properties": {"id": "person_mario", "name": "Mario", "age": 42}}'
+    node_with_props = (
+        '{"id": 1, "label": "Person",'
+        ' "properties": {"id": "person_mario", "name": "Mario", "age": 42}}'
+    )
     rows = [{"s": node_with_props, "r": "[]", "n": _NODE_LUIGI}]
     bare_seeds = [SubgraphEntity(id="person_mario", name="Mario", class_="", properties={})]
     with (

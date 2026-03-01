@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import json
-
-from mnemosine.db.age import agtype_to_str, fetch_edges_between, khop_query
+from mnemosine.db.age import agtype_to_str, fetch_edges_between, khop_query, parse_agtype_vertex
 from mnemosine.retrieval.formatters.base import Subgraph, SubgraphEntity, SubgraphRelation
 from mnemosine.retrieval.strategies.base import RetrievalStrategy
 
@@ -63,11 +61,8 @@ def _parse_entity_rows(
     for row in rows:
         for col in ("s", "n"):
             raw = row.get(col)
-            if raw is None:
-                continue
-            try:
-                data: dict[str, object] = json.loads(str(raw))
-            except (json.JSONDecodeError, TypeError):
+            data = parse_agtype_vertex(raw)
+            if data is None:
                 continue
 
             # AGE standard format: properties nested under "properties" key.
