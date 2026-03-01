@@ -8,7 +8,7 @@ from celery import Celery
 
 from mnemosine.config import settings
 from mnemosine.db.age import merge_edge, merge_entity
-from mnemosine.db.postgres import execute, fetch_one
+from mnemosine.db.postgres import close_pool, execute, fetch_one
 from mnemosine.db.vector import upsert_embedding, vector_search
 from mnemosine.ingestion.chunker import chunk_text
 from mnemosine.ingestion.resolver import resolve_entities
@@ -67,7 +67,7 @@ async def run_ingestion(
                 {
                     "id": str(r["entity_id"]),
                     "name": str(r["entity_name"]),
-                    "class": "",
+                    "class": str(r["entity_class"]),
                     "text_span": "",
                     "properties": {},
                 }
@@ -94,7 +94,9 @@ async def run_ingestion(
             await merge_entity(graph_id, entity.id, entity.class_, props)
             total_entities += 1
             if entity.id in embeddings:
-                await upsert_embedding(graph_id, entity.id, entity.name, embeddings[entity.id])
+                await upsert_embedding(
+                    graph_id, entity.id, entity.name, entity.class_, embeddings[entity.id]
+                )
 
         for relation in resolved_output.relations:
             await merge_edge(graph_id, relation.from_id, relation.to_id, relation.relation)
@@ -114,27 +116,30 @@ def ingest_task(
     """Celery task: run ingestion and update job status in the DB."""
 
     async def _run() -> None:
-        await execute(
-            "UPDATE mnemosine_mgmt.ingestion_jobs SET status='running' WHERE id=$1",
-            job_id,
-        )
         try:
-            result = await run_ingestion(graph_id, text, llm_config_dict)
             await execute(
-                """UPDATE mnemosine_mgmt.ingestion_jobs
-                   SET status='completed', completed_at=now(), result=$1
-                   WHERE id=$2""",
-                json.dumps(result),
+                "UPDATE mnemosine_mgmt.ingestion_jobs SET status='running' WHERE id=$1",
                 job_id,
             )
-        except Exception as exc:
-            await execute(
-                """UPDATE mnemosine_mgmt.ingestion_jobs
-                   SET status='failed', completed_at=now(), error=$1
-                   WHERE id=$2""",
-                str(exc),
-                job_id,
-            )
-            raise
+            try:
+                result = await run_ingestion(graph_id, text, llm_config_dict)
+                await execute(
+                    """UPDATE mnemosine_mgmt.ingestion_jobs
+                       SET status='completed', completed_at=now(), result=$1
+                       WHERE id=$2""",
+                    json.dumps(result),
+                    job_id,
+                )
+            except Exception as exc:
+                await execute(
+                    """UPDATE mnemosine_mgmt.ingestion_jobs
+                       SET status='failed', completed_at=now(), error=$1
+                       WHERE id=$2""",
+                    str(exc),
+                    job_id,
+                )
+                raise
+        finally:
+            await close_pool()
 
     asyncio.run(_run())

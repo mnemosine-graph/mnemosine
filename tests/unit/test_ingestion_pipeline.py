@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from mnemosine.ingestion.pipeline import run_ingestion
+from mnemosine.ingestion.pipeline import ingest_task, run_ingestion
 
 _ONTOLOGY_YAML = """
 meta:
@@ -82,3 +82,52 @@ async def test_run_ingestion_calls_merge_for_each_entity() -> None:
 
     mock_merge.assert_called()
     assert result["entities_created"] >= 1
+
+
+_LLM_CONFIG_DICT: dict[str, object] = {
+    "extraction": {
+        "provider": "openai",
+        "base_url": "http://x",
+        "model": "gpt-4o-mini",
+        "api_key": "k",
+    },
+    "embedding": {
+        "provider": "openai",
+        "base_url": "http://x",
+        "model": "text-embedding-3-small",
+        "api_key": "k",
+    },
+}
+
+
+def test_ingest_task_closes_pool_after_success() -> None:
+    """Pool must be closed after task completes so the next asyncio.run() gets a fresh event loop."""
+    with (
+        patch("mnemosine.ingestion.pipeline.execute", new_callable=AsyncMock),
+        patch(
+            "mnemosine.ingestion.pipeline.run_ingestion",
+            new_callable=AsyncMock,
+            return_value={"entities_created": 1, "relations_created": 0},
+        ),
+        patch("mnemosine.ingestion.pipeline.close_pool", new_callable=AsyncMock) as mock_close,
+    ):
+        ingest_task.run("graph-id", "text", _LLM_CONFIG_DICT, "job-id")
+
+    mock_close.assert_awaited_once()
+
+
+def test_ingest_task_closes_pool_after_failure() -> None:
+    """Pool must be closed even when ingestion raises, to prevent event-loop mismatch on next task."""
+    with (
+        patch("mnemosine.ingestion.pipeline.execute", new_callable=AsyncMock),
+        patch(
+            "mnemosine.ingestion.pipeline.run_ingestion",
+            new_callable=AsyncMock,
+            side_effect=ValueError("extraction failed"),
+        ),
+        patch("mnemosine.ingestion.pipeline.close_pool", new_callable=AsyncMock) as mock_close,
+    ):
+        with pytest.raises(ValueError, match="extraction failed"):
+            ingest_task.run("graph-id", "text", _LLM_CONFIG_DICT, "job-id")
+
+    mock_close.assert_awaited_once()
