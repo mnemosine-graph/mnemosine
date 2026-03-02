@@ -11,20 +11,25 @@ from mnemosine.models.graph import LLMConfig
 logger = structlog.get_logger()
 
 _EXTRACTION_SYSTEM_PROMPT = """\
-Sei un sistema di estrazione di informazioni strutturate.
-Usa l'ontologia seguente per identificare entità e relazioni nel testo.
+You are a helpful assistant that extracts structured information from text.
+Use the following ontology to identify entities and relations in the text.
 
 <ontology>
 {ontology_yaml}
 </ontology>
 
-{existing_entities_block}
+<existing_entities>
+{existing_entities}
+</existing_entities>
 
-Restituisci SOLO un oggetto JSON valido con questa struttura:
+IMPORTANT: Reuse the ids of existing entities if you recognize the same entity in the text.
+
+Return ONLY a valid JSON object with this structure:
+
 {{
   "entities": [
-    {{"id": "class_slug", "name": "Nome", "class": "ClassName",
-      "text_span": "testo originale", "properties": {{}}}}
+    {{"id": "slug", "name": "Name", "class": "ClassName",
+      "text_span": "original text", "properties": {{}}}}
   ],
   "relations": [
     {{"relation": "relName", "from_id": "id1", "to_id": "id2"}}
@@ -64,14 +69,10 @@ class LLMClient:
                 f"- {e.get('id')} ({e.get('class_', e.get('class', ''))}) → {e.get('name')}"
                 for e in existing_entities
             )
-            existing_block = (
-                f"<existing_entities>\n{lines}\n</existing_entities>\n"
-                "Riusa questi id se riconosci la stessa entità nel testo."
-            )
 
         system = _EXTRACTION_SYSTEM_PROMPT.format(
             ontology_yaml=ontology_yaml,
-            existing_entities_block=existing_block,
+            existing_entities=lines,
         )
 
         cfg = self._config.extraction
