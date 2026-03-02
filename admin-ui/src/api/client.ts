@@ -19,7 +19,7 @@ export class ApiClient {
   }
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
-    const authHeader =
+    const authHeader: Record<string, string> =
       this.authType === "master_key"
         ? { "X-Master-Key": this.key }
         : { "X-API-Key": this.key };

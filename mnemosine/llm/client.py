@@ -63,7 +63,7 @@ class LLMClient:
         Returns:
             Parsed ExtractionOutput with entities and relations.
         """
-        existing_block = ""
+        lines = ""
         if existing_entities:
             lines = "\n".join(
                 f"- {e.get('id')} ({e.get('class_', e.get('class', ''))}) → {e.get('name')}"
