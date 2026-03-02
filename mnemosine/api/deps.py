@@ -55,6 +55,8 @@ async def check_permission(api_key: str, graph_id: str, permission: str) -> None
 def require_permission(permission: str) -> Callable[..., Coroutine[Any, Any, None]]:
     """Return a FastAPI dependency that checks the API key against graph_id from the URL path.
 
+    If a valid X-Master-Key is provided, the role binding check is bypassed entirely.
+
     Args:
         permission: Required permission ('read', 'write', or 'admin').
 
@@ -62,7 +64,17 @@ def require_permission(permission: str) -> Callable[..., Coroutine[Any, Any, Non
         An async FastAPI dependency function.
     """
 
-    async def _dep(request: Request, x_api_key: str = Header()) -> None:
+    async def _dep(
+        request: Request,
+        x_master_key: str | None = Header(default=None),
+        x_api_key: str | None = Header(default=None),
+    ) -> None:
+        if x_master_key is not None:
+            if x_master_key != settings.master_key:
+                raise HTTPException(status_code=401, detail="Invalid master key")
+            return
+        if x_api_key is None:
+            raise HTTPException(status_code=401, detail="Provide X-Master-Key or X-Api-Key")
         graph_id = request.path_params.get("graph_id")
         if not graph_id:
             raise HTTPException(status_code=500, detail="graph_id path parameter missing")
