@@ -7,19 +7,28 @@ import type {
   GraphSchema,
 } from "./types";
 
-export class ApiClient {
-  private apiKey: string;
+export type AuthType = "api_key" | "master_key";
 
-  constructor(apiKey: string) {
-    this.apiKey = apiKey;
+export class ApiClient {
+  private key: string;
+  private authType: AuthType;
+
+  constructor(key: string, authType: AuthType = "api_key") {
+    this.key = key;
+    this.authType = authType;
   }
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
+    const authHeader =
+      this.authType === "master_key"
+        ? { "X-Master-Key": this.key }
+        : { "X-API-Key": this.key };
+
     const resp = await fetch(path, {
       ...init,
       headers: {
         "Content-Type": "application/json",
-        "X-API-Key": this.apiKey,
+        ...authHeader,
         ...init?.headers,
       },
     });
