@@ -103,6 +103,37 @@ export function cypherRowsToElements(rows: Record<string, unknown>[]) {
             },
           });
         }
+      } else if (Array.isArray(val)) {
+        // Path: alternating [vertex, edge, vertex, edge, vertex]
+        for (const item of val) {
+          if (isNode(item)) {
+            hasGraphObj = true;
+            const id = String(item.id);
+            if (!nodesMap.has(id)) {
+              nodesMap.set(id, {
+                data: {
+                  id,
+                  label: (item.properties.name as string) ?? item.label,
+                  entityClass: item.label,
+                  properties: item.properties,
+                },
+              });
+            }
+          } else if (isEdge(item)) {
+            hasGraphObj = true;
+            const id = String(item.id);
+            if (!edgesMap.has(id)) {
+              edgesMap.set(id, {
+                data: {
+                  id,
+                  source: String(item.start_id),
+                  target: String(item.end_id),
+                  label: item.label,
+                },
+              });
+            }
+          }
+        }
       }
     }
     if (!hasGraphObj) {

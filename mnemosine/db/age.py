@@ -283,6 +283,33 @@ async def fetch_edges_between(
     return await age_execute(sql)
 
 
+_INNER_AGTYPE_RE = re.compile(r"}::(vertex|edge)")
+
+
+def parse_agtype_value(raw: object) -> object:
+    """Parse any AGE agtype value (scalar, vertex, edge, or path) to Python.
+
+    Handles inner type suffixes (``::vertex``, ``::edge``) that appear inside
+    path arrays, which ``json.loads`` cannot parse directly.
+
+    Args:
+        raw: Raw agtype value from psycopg2.
+
+    Returns:
+        Parsed Python object (dict, list, str, number), or the original
+        string if it cannot be JSON-decoded.
+    """
+    if raw is None:
+        return None
+    s = str(raw)
+    s = _AGTYPE_SUFFIX_RE.sub("", s)
+    s = _INNER_AGTYPE_RE.sub("}", s)
+    try:
+        return json.loads(s)
+    except (json.JSONDecodeError, ValueError):
+        return s
+
+
 def parse_agtype_vertex(raw: object) -> dict[str, object] | None:
     """Parse an AGE vertex agtype value to a Python dict.
 

@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-import json
 import re
 
-from mnemosine.db.age import _AGTYPE_SUFFIX_RE, age_execute
+from mnemosine.db.age import age_execute, parse_agtype_value
 from mnemosine.exceptions import CypherValidationError
 from mnemosine.models.query import CypherQueryResult
 
@@ -185,18 +184,7 @@ def deserialize_agtype_row(row: dict[str, object]) -> dict[str, object]:
     Returns:
         Dict with values deserialized via json.loads where possible.
     """
-    result: dict[str, object] = {}
-    for key, val in row.items():
-        if val is None:
-            result[key] = None
-            continue
-        s = str(val)
-        s = _AGTYPE_SUFFIX_RE.sub("", s)
-        try:
-            result[key] = json.loads(s)
-        except (json.JSONDecodeError, ValueError):
-            result[key] = s
-    return result
+    return {key: parse_agtype_value(val) for key, val in row.items()}
 
 
 def _graph_name(graph_id: str) -> str:

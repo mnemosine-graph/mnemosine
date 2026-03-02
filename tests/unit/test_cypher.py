@@ -185,6 +185,20 @@ class TestDeserializeAgtypeRow:
         result = deserialize_agtype_row(row)
         assert result["n"]["label"] == "Person"
 
+    def test_path_with_inner_suffixes(self) -> None:
+        raw_path = (
+            '[{"id": 1, "label": "Paziente", "properties": {"name": "Giulia"}}::vertex, '
+            '{"id": 2, "label": "visitato_da", "end_id": 3, '
+            '"start_id": 1, "properties": {}}::edge, '
+            '{"id": 3, "label": "Medico", "properties": {"name": "Dott. Rossi"}}::vertex]::path'
+        )
+        row = {"r": raw_path}
+        result = deserialize_agtype_row(row)
+        assert isinstance(result["r"], list)
+        assert len(result["r"]) == 3
+        assert result["r"][0]["label"] == "Paziente"
+        assert result["r"][1]["label"] == "visitato_da"
+
 
 class TestFormatRowsAsText:
     """Tests for the ASCII table formatter."""
