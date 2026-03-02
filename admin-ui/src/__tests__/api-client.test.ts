@@ -28,4 +28,38 @@ describe("ApiClient", () => {
     );
     await expect(client.listGraphs()).rejects.toThrow("403");
   });
+
+  it("sends X-Master-Key header when authType is master_key", async () => {
+    const masterClient = new ApiClient("master-secret", "master_key");
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify([]), { status: 200 }),
+    );
+    await masterClient.listGraphs();
+    expect(spy).toHaveBeenCalledWith(
+      "/graphs",
+      expect.objectContaining({
+        headers: expect.objectContaining({ "X-Master-Key": "master-secret" }),
+      }),
+    );
+    expect(spy).not.toHaveBeenCalledWith(
+      "/graphs",
+      expect.objectContaining({
+        headers: expect.objectContaining({ "X-API-Key": "master-secret" }),
+      }),
+    );
+  });
+
+  it("sends X-API-Key header when authType is api_key (default)", async () => {
+    const apiClient = new ApiClient("api-key-value", "api_key");
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify([]), { status: 200 }),
+    );
+    await apiClient.listGraphs();
+    expect(spy).toHaveBeenCalledWith(
+      "/graphs",
+      expect.objectContaining({
+        headers: expect.objectContaining({ "X-API-Key": "api-key-value" }),
+      }),
+    );
+  });
 });
