@@ -1,5 +1,5 @@
 import type { Completion } from "@codemirror/autocomplete";
-import type { GraphSchema } from "../../api/types";
+import type { GraphInfo } from "../../api/types";
 
 const CYPHER_KEYWORDS = [
   "MATCH", "WHERE", "RETURN", "WITH", "ORDER", "BY", "LIMIT", "SKIP",
@@ -10,7 +10,7 @@ const CYPHER_KEYWORDS = [
   "startNode", "endNode", "length", "size", "toString", "toInteger", "toFloat",
 ];
 
-export function buildCompletions(schema: GraphSchema): Completion[] {
+export function buildCompletions(schema: GraphInfo): Completion[] {
   const completions: Completion[] = [];
 
   for (const kw of CYPHER_KEYWORDS) {

@@ -52,8 +52,20 @@ export interface CypherQueryResponse {
   formatted: string | null;
 }
 
-export interface GraphSchema {
+export interface GraphInfo {
+  role: "reader" | "writer" | "admin" | "master";
   entity_classes: string[];
   relation_types: string[];
   properties: Record<string, string[]>;
+}
+
+export interface IngestionJob {
+  id: string;
+  graph_id: string;
+  status: "pending" | "running" | "completed" | "failed";
+  created_at: string;
+  completed_at: string | null;
+  result: { entities_created?: number; relations_created?: number } | null;
+  error: string | null;
+  file_name: string | null;
 }

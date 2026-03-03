@@ -6,11 +6,11 @@ import { EditorState } from "@codemirror/state";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { autocompletion, type CompletionContext } from "@codemirror/autocomplete";
 import { syntaxHighlighting, defaultHighlightStyle } from "@codemirror/language";
-import type { GraphSchema } from "../../api/types";
+import type { GraphInfo } from "../../api/types";
 import { buildCompletions } from "./cypher-language";
 
 interface Props {
-  schema: GraphSchema | null;
+  schema: GraphInfo | null;
   onSubmit: (cypher: string) => void;
   loading: boolean;
 }

@@ -8,6 +8,7 @@ export default defineConfig({
   server: {
     proxy: {
       "/graphs": "http://localhost:8000",
+      "/jobs": "http://localhost:8000",
       "/health": "http://localhost:8000",
       "/api-keys": "http://localhost:8000",
       "/role-bindings": "http://localhost:8000",

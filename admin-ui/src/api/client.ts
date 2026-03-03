@@ -4,7 +4,8 @@ import type {
   QueryResponse,
   CypherQueryRequest,
   CypherQueryResponse,
-  GraphSchema,
+  GraphInfo,
+  IngestionJob,
 } from "./types";
 
 export type AuthType = "api_key" | "master_key";
@@ -57,7 +58,30 @@ export class ApiClient {
     });
   }
 
-  getSchema(graphId: string): Promise<GraphSchema> {
-    return this.request(`/graphs/${graphId}/schema`);
+  getGraphInfo(graphId: string): Promise<GraphInfo> {
+    return this.request(`/graphs/${graphId}/info`);
+  }
+
+  listJobs(graphId: string): Promise<IngestionJob[]> {
+    return this.request(`/graphs/${graphId}/jobs`);
+  }
+
+  async ingest(graphId: string, file: File): Promise<{ job_id: string }> {
+    const formData = new FormData();
+    formData.append("file", file);
+    const authHeader: Record<string, string> =
+      this.authType === "master_key"
+        ? { "X-Master-Key": this.key }
+        : { "X-API-Key": this.key };
+    const resp = await fetch(`/graphs/${graphId}/ingest`, {
+      method: "POST",
+      headers: authHeader,
+      body: formData,
+    });
+    if (!resp.ok) {
+      const body = await resp.text();
+      throw new Error(`${resp.status}: ${body}`);
+    }
+    return resp.json();
   }
 }

@@ -3,7 +3,7 @@ import { Tabs, Table, Tag, Typography, message, Spin, Select, Button } from "ant
 import { DeleteOutlined } from "@ant-design/icons";
 import type { ElementDefinition } from "cytoscape";
 import { useAuth } from "../hooks/useAuth";
-import type { QueryRequest, GraphSchema, CypherQueryResponse } from "../api/types";
+import type { QueryRequest, GraphInfo, CypherQueryResponse } from "../api/types";
 import TextQueryPanel from "../components/query/TextQueryPanel";
 import CypherEditor from "../components/query/CypherEditor";
 import CytoscapeViewer, { classColor, getQueryHistory, pushQueryHistory, clearQueryHistory } from "../components/graph/CytoscapeViewer";
@@ -12,9 +12,10 @@ import { subgraphToElements, cypherRowsToElements } from "../components/graph/gr
 
 interface Props {
   graphId: string;
+  graphInfo: GraphInfo | null;
 }
 
-export default function GraphExplorer({ graphId }: Props) {
+export default function GraphExplorer({ graphId, graphInfo }: Props) {
   const { client } = useAuth();
   const [elements, setElements] = useState<ElementDefinition[]>([]);
   const [scalarRows, setScalarRows] = useState<Record<string, unknown>[]>([]);
@@ -23,7 +24,6 @@ export default function GraphExplorer({ graphId }: Props) {
   const [layout, setLayout] = useState("cose");
   const [layoutKey, setLayoutKey] = useState(0);
   const [selected, setSelected] = useState<Record<string, unknown> | null>(null);
-  const [schema, setSchema] = useState<GraphSchema | null>(null);
   const [currentQuery, setCurrentQuery] = useState<string | null>(null);
   const [historyVersion, setHistoryVersion] = useState(0);
 
@@ -38,10 +38,6 @@ export default function GraphExplorer({ graphId }: Props) {
     clearQueryHistory();
     setHistoryVersion((v) => v + 1);
   }, []);
-
-  useEffect(() => {
-    client?.getSchema(graphId).then(setSchema).catch(() => {});
-  }, [client, graphId]);
 
   const handleTextQuery = useCallback(
     async (req: QueryRequest) => {
@@ -124,7 +120,7 @@ export default function GraphExplorer({ graphId }: Props) {
     {
       key: "cypher",
       label: "Cypher",
-      children: <CypherEditor schema={schema} onSubmit={handleCypherQuery} loading={loading} />,
+      children: <CypherEditor schema={graphInfo} onSubmit={handleCypherQuery} loading={loading} />,
     },
   ];
 
@@ -141,13 +137,13 @@ export default function GraphExplorer({ graphId }: Props) {
       <div style={{ width: 320, padding: 16, borderRight: "1px solid #f0f0f0", overflow: "auto" }}>
         <Tabs items={queryTabs} size="small" />
         {/* Entity classes legend */}
-        {schema && schema.entity_classes.length > 0 && (
+        {graphInfo && graphInfo.entity_classes.length > 0 && (
           <div style={{ marginTop: 16, padding: "8px 12px", background: "#fafafa", borderRadius: 6 }}>
             <Typography.Text type="secondary" style={{ fontSize: 11, display: "block", marginBottom: 6 }}>
               Entity Classes
             </Typography.Text>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-              {schema.entity_classes.map((cls) => (
+              {graphInfo.entity_classes.map((cls) => (
                 <Tag key={cls} color={classColor(cls)} style={{ margin: 0, fontSize: 11 }}>
                   {cls}
                 </Tag>
