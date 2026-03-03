@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 
 from mnemosine.api.deps import check_permission, require_permission
-from mnemosine.db.postgres import execute, fetch_one
+from mnemosine.db.postgres import execute, fetch_all, fetch_one
 from mnemosine.ingestion.pipeline import ingest_task
 
 router = APIRouter(tags=["ingestion"])
@@ -57,3 +57,26 @@ async def get_job(job_id: str, x_api_key: str = Header()) -> dict[str, object]:
         raise HTTPException(status_code=403, detail="Access denied")
     await check_permission(x_api_key, str(row["graph_id"]), "write")
     return dict(row)
+
+
+@router.get(
+    "/graphs/{graph_id}/jobs",
+    dependencies=[Depends(require_permission("write"))],
+)
+async def list_jobs(graph_id: str) -> list[dict[str, object]]:
+    """List all ingestion jobs for a graph, most recent first.
+
+    Args:
+        graph_id: UUID of the knowledge graph.
+
+    Returns:
+        List of job records ordered by created_at descending.
+    """
+    rows = await fetch_all(
+        """SELECT id, graph_id, status, created_at, completed_at, result, error
+           FROM mnemosine_mgmt.ingestion_jobs
+           WHERE graph_id = $1
+           ORDER BY created_at DESC""",
+        graph_id,
+    )
+    return [dict(r) for r in rows]
