@@ -18,7 +18,8 @@ export default function LoginPage({ onLogin }: Props) {
   const placeholder = authType === "api_key" ? "API Key" : "Master Key";
 
   return (
-    <div style={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: "100vh" }}>
+    <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", minHeight: "100vh" }}>
+      <img src="/admin/logo.png" alt="Mnemosine" style={{ height: 120, marginBottom: 32 }} />
       <Card style={{ width: 400 }}>
         <Typography.Title level={3} style={{ textAlign: "center" }}>
           Mnemosine Admin

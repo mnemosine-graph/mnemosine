@@ -1,11 +1,12 @@
-import { useState, useEffect, useCallback } from "react";
-import { Tabs, Table, message, Spin } from "antd";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { Tabs, Table, Tag, Typography, message, Spin, Select, Button } from "antd";
+import { DeleteOutlined } from "@ant-design/icons";
 import type { ElementDefinition } from "cytoscape";
 import { useAuth } from "../hooks/useAuth";
 import type { QueryRequest, GraphSchema, CypherQueryResponse } from "../api/types";
 import TextQueryPanel from "../components/query/TextQueryPanel";
 import CypherEditor from "../components/query/CypherEditor";
-import CytoscapeViewer from "../components/graph/CytoscapeViewer";
+import CytoscapeViewer, { classColor, getQueryHistory, pushQueryHistory, clearQueryHistory } from "../components/graph/CytoscapeViewer";
 import DetailDrawer from "../components/graph/DetailDrawer";
 import { subgraphToElements, cypherRowsToElements } from "../components/graph/graph-utils";
 
@@ -20,8 +21,23 @@ export default function GraphExplorer({ graphId }: Props) {
   const [scalarColumns, setScalarColumns] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [layout, setLayout] = useState("cose");
+  const [layoutKey, setLayoutKey] = useState(0);
   const [selected, setSelected] = useState<Record<string, unknown> | null>(null);
   const [schema, setSchema] = useState<GraphSchema | null>(null);
+  const [currentQuery, setCurrentQuery] = useState<string | null>(null);
+  const [historyVersion, setHistoryVersion] = useState(0);
+
+  const queryHistory = useMemo(() => getQueryHistory(), [currentQuery, historyVersion]);
+
+  // Save current query to history when it changes
+  useEffect(() => {
+    if (currentQuery) pushQueryHistory(currentQuery);
+  }, [currentQuery]);
+
+  const handleClearHistory = useCallback(() => {
+    clearQueryHistory();
+    setHistoryVersion((v) => v + 1);
+  }, []);
 
   useEffect(() => {
     client?.getSchema(graphId).then(setSchema).catch(() => {});
@@ -32,11 +48,13 @@ export default function GraphExplorer({ graphId }: Props) {
       if (!client) return;
       setLoading(true);
       setScalarRows([]);
+      setCurrentQuery(req.query);
       try {
         const resp = await client.query(graphId, req);
         if (resp.subgraph && typeof resp.subgraph === "object") {
           const sub = resp.subgraph as { entities: []; relations: [] };
           setElements(subgraphToElements(sub));
+          setLayoutKey((k) => k + 1);
         } else {
           setElements([]);
         }
@@ -53,6 +71,7 @@ export default function GraphExplorer({ graphId }: Props) {
     async (cypher: string) => {
       if (!client) return;
       setLoading(true);
+      setCurrentQuery(cypher);
       try {
         const resp: CypherQueryResponse = await client.cypherQuery(graphId, {
           cypher,
@@ -61,6 +80,7 @@ export default function GraphExplorer({ graphId }: Props) {
         const { nodes, edges, scalarRows: sRows } = cypherRowsToElements(resp.rows);
         if (nodes.length > 0 || edges.length > 0) {
           setElements([...nodes, ...edges]);
+          setLayoutKey((k) => k + 1);
           setScalarRows(sRows);
         } else {
           setElements([]);
@@ -74,6 +94,25 @@ export default function GraphExplorer({ graphId }: Props) {
       }
     },
     [client, graphId],
+  );
+
+  const handleQuerySelect = useCallback(
+    (query: string) => {
+      // Detect if it looks like Cypher (starts with MATCH, RETURN, etc.)
+      const upper = query.trimStart().toUpperCase();
+      if (upper.startsWith("MATCH") || upper.startsWith("RETURN") || upper.startsWith("CREATE") || upper.startsWith("OPTIONAL")) {
+        handleCypherQuery(query);
+      } else {
+        handleTextQuery({
+          query,
+          strategy: "hybrid",
+          options: { max_hops: 2, top_k: 10 },
+          generate: false,
+          output_format: "json",
+        });
+      }
+    },
+    [handleTextQuery, handleCypherQuery],
   );
 
   const queryTabs = [
@@ -101,39 +140,80 @@ export default function GraphExplorer({ graphId }: Props) {
       {/* Left panel */}
       <div style={{ width: 320, padding: 16, borderRight: "1px solid #f0f0f0", overflow: "auto" }}>
         <Tabs items={queryTabs} size="small" />
+        {/* Entity classes legend */}
+        {schema && schema.entity_classes.length > 0 && (
+          <div style={{ marginTop: 16, padding: "8px 12px", background: "#fafafa", borderRadius: 6 }}>
+            <Typography.Text type="secondary" style={{ fontSize: 11, display: "block", marginBottom: 6 }}>
+              Entity Classes
+            </Typography.Text>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+              {schema.entity_classes.map((cls) => (
+                <Tag key={cls} color={classColor(cls)} style={{ margin: 0, fontSize: 11 }}>
+                  {cls}
+                </Tag>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Main canvas */}
-      <div style={{ flex: 1, position: "relative" }}>
-        <Spin spinning={loading} style={{ position: "absolute", top: "50%", left: "50%", zIndex: 10 }}>
-          <div />
-        </Spin>
-        {elements.length > 0 ? (
-          <CytoscapeViewer
-            elements={elements}
-            layout={layout}
-            onLayoutChange={setLayout}
-            onSelect={setSelected}
-          />
-        ) : (
-          !loading && (
-            <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100%", color: "#999" }}>
-              Run a query to see the graph
-            </div>
-          )
-        )}
-
-        {/* Scalar results table */}
-        {scalarRows.length > 0 && (
-          <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, maxHeight: "40%", overflow: "auto", background: "#fff", borderTop: "1px solid #f0f0f0" }}>
-            <Table
-              dataSource={scalarRows.map((r, i) => ({ ...r, key: i }))}
-              columns={tableColumns}
+      <div style={{ flex: 1, position: "relative", display: "flex", flexDirection: "column" }}>
+        {/* Query history bar — always visible */}
+        {queryHistory.length > 0 && (
+          <div style={{ padding: "8px 12px", borderBottom: "1px solid #f0f0f0", display: "flex", gap: 8, alignItems: "center" }}>
+            <Select
+              placeholder="Query history"
+              value={currentQuery ?? undefined}
+              onChange={(val) => handleQuerySelect(val)}
+              options={queryHistory.map((q) => ({
+                label: q.length > 60 ? q.slice(0, 60) + "..." : q,
+                value: q,
+              }))}
+              style={{ flex: 1, maxWidth: 500 }}
               size="small"
-              pagination={{ pageSize: 20 }}
+              allowClear
+            />
+            <Button
+              size="small"
+              icon={<DeleteOutlined />}
+              onClick={handleClearHistory}
+              title="Clear query history"
             />
           </div>
         )}
+        <div style={{ flex: 1, position: "relative" }}>
+          <Spin spinning={loading} style={{ position: "absolute", top: "50%", left: "50%", zIndex: 10 }}>
+            <div />
+          </Spin>
+          {elements.length > 0 ? (
+            <CytoscapeViewer
+              elements={elements}
+              layout={layout}
+              layoutKey={layoutKey}
+              onLayoutChange={(l) => { setLayout(l); setLayoutKey((k) => k + 1); }}
+              onSelect={setSelected}
+            />
+          ) : (
+            !loading && (
+              <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100%", color: "#999" }}>
+                Run a query to see the graph
+              </div>
+            )
+          )}
+
+          {/* Scalar results table */}
+          {scalarRows.length > 0 && (
+            <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, maxHeight: "40%", overflow: "auto", background: "#fff", borderTop: "1px solid #f0f0f0" }}>
+              <Table
+                dataSource={scalarRows.map((r, i) => ({ ...r, key: i }))}
+                columns={tableColumns}
+                size="small"
+                pagination={{ pageSize: 20 }}
+              />
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Detail drawer */}

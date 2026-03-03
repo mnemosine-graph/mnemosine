@@ -1,8 +1,11 @@
 import { useState } from "react";
+import { ConfigProvider } from "antd";
 import { AuthProvider, useAuth } from "./hooks/useAuth";
 import LoginPage from "./pages/LoginPage";
 import AppLayout from "./components/layout/AppLayout";
 import GraphExplorer from "./pages/GraphExplorer";
+
+const ACCENT_COLOR = "#0d5e5e";
 
 function AppContent() {
   const { apiKey, login } = useAuth();
@@ -27,8 +30,10 @@ function AppContent() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <AppContent />
-    </AuthProvider>
+    <ConfigProvider theme={{ token: { colorPrimary: ACCENT_COLOR } }}>
+      <AuthProvider>
+        <AppContent />
+      </AuthProvider>
+    </ConfigProvider>
   );
 }
