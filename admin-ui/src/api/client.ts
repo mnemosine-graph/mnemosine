@@ -19,17 +19,18 @@ export class ApiClient {
     this.authType = authType;
   }
 
-  private async request<T>(path: string, init?: RequestInit): Promise<T> {
-    const authHeader: Record<string, string> =
-      this.authType === "master_key"
-        ? { "X-Master-Key": this.key }
-        : { "X-API-Key": this.key };
+  private authHeaders(): Record<string, string> {
+    return this.authType === "master_key"
+      ? { "X-Master-Key": this.key }
+      : { "X-API-Key": this.key };
+  }
 
+  private async request<T>(path: string, init?: RequestInit): Promise<T> {
     const resp = await fetch(path, {
       ...init,
       headers: {
         "Content-Type": "application/json",
-        ...authHeader,
+        ...this.authHeaders(),
         ...init?.headers,
       },
     });
@@ -69,13 +70,9 @@ export class ApiClient {
   async ingest(graphId: string, file: File): Promise<{ job_id: string }> {
     const formData = new FormData();
     formData.append("file", file);
-    const authHeader: Record<string, string> =
-      this.authType === "master_key"
-        ? { "X-Master-Key": this.key }
-        : { "X-API-Key": this.key };
     const resp = await fetch(`/graphs/${graphId}/ingest`, {
       method: "POST",
-      headers: authHeader,
+      headers: this.authHeaders(),
       body: formData,
     });
     if (!resp.ok) {
