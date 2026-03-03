@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from mnemosine.api.routers import api_keys, graphs, ingest, info, ontology, query, role_bindings
+from mnemosine.api.routers import api_keys, graphs, info, ingest, ontology, query, role_bindings
 from mnemosine.db.postgres import close_pool, get_pool
 
 logger = structlog.get_logger()
