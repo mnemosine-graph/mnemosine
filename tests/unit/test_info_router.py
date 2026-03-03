@@ -75,6 +75,48 @@ def test_info_master_key_returns_master_role(
 
 @patch("mnemosine.api.deps.check_permission", new_callable=AsyncMock)
 @patch("mnemosine.api.routers.info.get_graph_schema", new_callable=AsyncMock)
+def test_info_returns_writer_role(
+    mock_schema: AsyncMock,
+    mock_perm: AsyncMock,
+) -> None:
+    mock_schema.return_value = {
+        "entity_classes": ["Person"],
+        "relation_types": [],
+        "properties": {"Person": ["name"]},
+    }
+    app.dependency_overrides[resolve_role] = _override_role("writer")
+    try:
+        resp = client.get(f"/graphs/{GRAPH_ID}/info", headers=HEADERS)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["role"] == "writer"
+    finally:
+        app.dependency_overrides.pop(resolve_role, None)
+
+
+@patch("mnemosine.api.deps.check_permission", new_callable=AsyncMock)
+@patch("mnemosine.api.routers.info.get_graph_schema", new_callable=AsyncMock)
+def test_info_returns_admin_role(
+    mock_schema: AsyncMock,
+    mock_perm: AsyncMock,
+) -> None:
+    mock_schema.return_value = {
+        "entity_classes": ["Person"],
+        "relation_types": [],
+        "properties": {"Person": ["name"]},
+    }
+    app.dependency_overrides[resolve_role] = _override_role("admin")
+    try:
+        resp = client.get(f"/graphs/{GRAPH_ID}/info", headers=HEADERS)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["role"] == "admin"
+    finally:
+        app.dependency_overrides.pop(resolve_role, None)
+
+
+@patch("mnemosine.api.deps.check_permission", new_callable=AsyncMock)
+@patch("mnemosine.api.routers.info.get_graph_schema", new_callable=AsyncMock)
 def test_info_empty_graph(
     mock_schema: AsyncMock,
     mock_perm: AsyncMock,

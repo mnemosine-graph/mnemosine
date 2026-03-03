@@ -105,17 +105,25 @@ async def resolve_role(
     if x_master_key is not None and x_master_key == settings.master_key:
         return "master"
 
-    if x_api_key is not None:
-        graph_id = request.path_params.get("graph_id")
-        if graph_id:
-            query = (
-                "SELECT role FROM mnemosine_mgmt.role_bindings"
-                " WHERE api_key = $1 AND graph_id = $2"
-            )
-            rows = await fetch_all(query, x_api_key, graph_id)
-            roles = {str(row["role"]) for row in rows}
-            for role in _ROLE_PRIORITY:
-                if role in roles:
-                    return role
+    if x_api_key is None:
+        raise HTTPException(
+            status_code=401, detail="Provide X-Master-Key or X-Api-Key"
+        )
+
+    graph_id = request.path_params.get("graph_id")
+    if not graph_id:
+        raise HTTPException(
+            status_code=500, detail="graph_id path parameter missing"
+        )
+
+    query = (
+        "SELECT role FROM mnemosine_mgmt.role_bindings"
+        " WHERE api_key = $1 AND graph_id = $2"
+    )
+    rows = await fetch_all(query, x_api_key, graph_id)
+    roles = {str(row["role"]) for row in rows}
+    for role in _ROLE_PRIORITY:
+        if role in roles:
+            return role
 
     return "reader"
