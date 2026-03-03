@@ -32,6 +32,7 @@ export default function IngestionPage({ graphId }: Props) {
   const [loading, setLoading] = useState(true);
   const [pollError, setPollError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [retryFileName, setRetryFileName] = useState<string | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const fetchJobs = useCallback(async () => {
@@ -102,7 +103,7 @@ export default function IngestionPage({ graphId }: Props) {
           <Button
             size="small"
             icon={<ReloadOutlined />}
-            onClick={() => setModalOpen(true)}
+            onClick={() => { setRetryFileName(record.file_name); setModalOpen(true); }}
           >
             Retry
           </Button>
@@ -115,7 +116,7 @@ export default function IngestionPage({ graphId }: Props) {
     <div style={{ maxWidth: 1200, margin: "0 auto", width: "100%" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
         <Title level={3} style={{ margin: 0 }}>Ingestion Jobs</Title>
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => setModalOpen(true)}>
+        <Button type="primary" icon={<PlusOutlined />} onClick={() => { setRetryFileName(null); setModalOpen(true); }}>
           Add file
         </Button>
       </div>
@@ -142,8 +143,9 @@ export default function IngestionPage({ graphId }: Props) {
       <UploadModal
         open={modalOpen}
         graphId={graphId}
-        onClose={() => setModalOpen(false)}
+        onClose={() => { setModalOpen(false); setRetryFileName(null); }}
         onSuccess={fetchJobs}
+        retryFileName={retryFileName}
       />
     </div>
   );

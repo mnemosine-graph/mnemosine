@@ -11,9 +11,10 @@ interface Props {
   graphId: string;
   onClose: () => void;
   onSuccess: () => void;
+  retryFileName?: string | null;
 }
 
-export default function UploadModal({ open, graphId, onClose, onSuccess }: Props) {
+export default function UploadModal({ open, graphId, onClose, onSuccess, retryFileName }: Props) {
   const { client } = useAuth();
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -93,6 +94,13 @@ export default function UploadModal({ open, graphId, onClose, onSuccess }: Props
       ]}
     >
       <Space direction="vertical" style={{ width: "100%" }} size="middle">
+        {retryFileName && (
+          <Alert
+            type="info"
+            showIcon
+            message={`Re-upload "${retryFileName}" to retry the failed ingestion job.`}
+          />
+        )}
         {errors.length > 0 && (
           <Alert
             type="error"
