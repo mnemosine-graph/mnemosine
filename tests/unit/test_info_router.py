@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
@@ -14,7 +15,7 @@ HEADERS = {"x-api-key": "test-key"}
 MASTER_HEADERS = {"x-master-key": "test-master-key"}
 
 
-def _override_role(role: str):  # noqa: ANN202
+def _override_role(role: str) -> Any:
     """Return an async function that overrides resolve_role to return a fixed role."""
 
     async def _override() -> str:
@@ -50,7 +51,7 @@ def test_info_returns_schema_and_role(
         app.dependency_overrides.pop(resolve_role, None)
 
 
-@patch("mnemosine.api.deps.settings")
+@patch("mnemosine.api.deps.settings")  # needed for require_permission master key check
 @patch("mnemosine.api.routers.info.get_graph_schema", new_callable=AsyncMock)
 def test_info_master_key_returns_master_role(
     mock_schema: AsyncMock,

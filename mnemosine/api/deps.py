@@ -116,14 +116,18 @@ async def resolve_role(
             status_code=500, detail="graph_id path parameter missing"
         )
 
+    # NOTE: require_permission also queries role_bindings via check_permission.
+    # This duplication is known and can be consolidated in a future refactor.
     query = (
         "SELECT role FROM mnemosine_mgmt.role_bindings"
         " WHERE api_key = $1 AND graph_id = $2"
     )
     rows = await fetch_all(query, x_api_key, graph_id)
+    if not rows:
+        raise HTTPException(status_code=403, detail="Access denied")
     roles = {str(row["role"]) for row in rows}
     for role in _ROLE_PRIORITY:
         if role in roles:
             return role
 
-    return "reader"
+    raise HTTPException(status_code=403, detail="Access denied")
