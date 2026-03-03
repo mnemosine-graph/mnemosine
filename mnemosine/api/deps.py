@@ -81,3 +81,41 @@ def require_permission(permission: str) -> Callable[..., Coroutine[Any, Any, Non
         await check_permission(x_api_key, graph_id, permission)
 
     return _dep
+
+
+# Ordered from highest to lowest priority for role resolution.
+_ROLE_PRIORITY = ["admin", "writer", "reader"]
+
+
+async def resolve_role(
+    request: Request,
+    x_master_key: str | None = Header(default=None),
+    x_api_key: str | None = Header(default=None),
+) -> str:
+    """Resolve the effective role of the caller for the target graph.
+
+    Args:
+        request: The incoming FastAPI request (used to extract graph_id).
+        x_master_key: Optional master key header.
+        x_api_key: Optional API key header.
+
+    Returns:
+        Role string: 'master', 'admin', 'writer', or 'reader'.
+    """
+    if x_master_key is not None and x_master_key == settings.master_key:
+        return "master"
+
+    if x_api_key is not None:
+        graph_id = request.path_params.get("graph_id")
+        if graph_id:
+            query = (
+                "SELECT role FROM mnemosine_mgmt.role_bindings"
+                " WHERE api_key = $1 AND graph_id = $2"
+            )
+            rows = await fetch_all(query, x_api_key, graph_id)
+            roles = {str(row["role"]) for row in rows}
+            for role in _ROLE_PRIORITY:
+                if role in roles:
+                    return role
+
+    return "reader"
