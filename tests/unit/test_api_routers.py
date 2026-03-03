@@ -19,7 +19,10 @@ def test_ingest_without_api_key_returns_422_or_401() -> None:
     from mnemosine.api.main import app
 
     client = TestClient(app)
-    response = client.post("/graphs/test-uuid/ingest", json={"text": "hello"})
+    response = client.post(
+        "/graphs/test-uuid/ingest",
+        files={"file": ("test.txt", b"hello", "text/plain")},
+    )
     assert response.status_code in (401, 422)
 
 

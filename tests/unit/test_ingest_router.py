@@ -78,3 +78,76 @@ def test_list_jobs_returns_empty_list() -> None:
 
     assert response.status_code == 200
     assert response.json() == []
+
+
+# --- Multipart file upload tests ---
+
+# Create a module-level client for the multipart tests, following
+# the same env/mock setup used elsewhere in this test module.
+
+with patch.dict(os.environ, {"MASTER_KEY": "secret"}):
+    from mnemosine.api.main import app
+
+    client = TestClient(app)
+
+
+@patch("mnemosine.api.deps.check_permission", new_callable=AsyncMock)
+@patch("mnemosine.api.routers.ingest.ingest_task")
+@patch("mnemosine.api.routers.ingest.execute", new_callable=AsyncMock)
+@patch("mnemosine.api.routers.ingest.fetch_one", new_callable=AsyncMock)
+def test_ingest_multipart_creates_job(
+    mock_fetch: AsyncMock,
+    mock_exec: AsyncMock,
+    mock_task: AsyncMock,
+    mock_perm: AsyncMock,
+) -> None:
+    mock_fetch.return_value = {"llm_config": {"extraction": {}, "embedding": {}}}
+    resp = client.post(
+        f"/graphs/{GRAPH_ID}/ingest",
+        files={"file": ("notes.txt", b"Hello world", "text/plain")},
+        headers=HEADERS,
+    )
+    assert resp.status_code == 202
+    data = resp.json()
+    assert "job_id" in data
+    mock_task.delay.assert_called_once()
+
+
+@patch("mnemosine.api.deps.check_permission", new_callable=AsyncMock)
+def test_ingest_rejects_unsupported_extension(mock_perm: AsyncMock) -> None:
+    resp = client.post(
+        f"/graphs/{GRAPH_ID}/ingest",
+        files={"file": ("photo.png", b"fake image data", "image/png")},
+        headers=HEADERS,
+    )
+    assert resp.status_code == 422
+
+
+@patch("mnemosine.api.deps.check_permission", new_callable=AsyncMock)
+def test_ingest_rejects_empty_file(mock_perm: AsyncMock) -> None:
+    resp = client.post(
+        f"/graphs/{GRAPH_ID}/ingest",
+        files={"file": ("empty.txt", b"", "text/plain")},
+        headers=HEADERS,
+    )
+    assert resp.status_code == 422
+
+
+@patch("mnemosine.api.deps.check_permission", new_callable=AsyncMock)
+def test_ingest_accepts_md_file(mock_perm: AsyncMock) -> None:
+    with (
+        patch("mnemosine.api.routers.ingest.ingest_task"),
+        patch("mnemosine.api.routers.ingest.execute", new_callable=AsyncMock),
+        patch(
+            "mnemosine.api.routers.ingest.fetch_one",
+            new_callable=AsyncMock,
+            return_value={"llm_config": {"extraction": {}, "embedding": {}}},
+        ),
+    ):
+        resp = client.post(
+            f"/graphs/{GRAPH_ID}/ingest",
+            files={"file": ("readme.md", b"# Hello", "text/markdown")},
+            headers=HEADERS,
+        )
+    assert resp.status_code == 202
+    assert "job_id" in resp.json()

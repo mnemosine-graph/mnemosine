@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import json
+import os
 import uuid
 
-from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
 
 from mnemosine.api.deps import check_permission, require_permission
 from mnemosine.db.postgres import execute, fetch_all, fetch_one
@@ -12,10 +12,7 @@ from mnemosine.ingestion.pipeline import ingest_task
 
 router = APIRouter(tags=["ingestion"])
 
-
-class IngestRequest(BaseModel):
-    text: str
-    metadata: dict[str, object] = {}
+ALLOWED_EXTENSIONS = {".txt", ".md"}
 
 
 @router.post(
@@ -23,24 +20,58 @@ class IngestRequest(BaseModel):
     status_code=202,
     dependencies=[Depends(require_permission("write"))],
 )
-async def ingest(graph_id: str, body: IngestRequest) -> dict[str, str]:
-    """Start an asynchronous ingestion job. Requires write permission."""
+async def ingest(
+    graph_id: str,
+    file: UploadFile = File(...),  # noqa: B008
+    metadata: str = Form("{}"),  # noqa: B008
+) -> dict[str, str]:
+    """Start an asynchronous ingestion job from an uploaded file.
+
+    Args:
+        graph_id: UUID of the knowledge graph.
+        file: Uploaded text file (.txt or .md).
+        metadata: Optional JSON string with additional metadata.
+
+    Returns:
+        Dict with the created job_id.
+
+    Raises:
+        HTTPException: 422 if file type is unsupported or file is empty.
+        HTTPException: 404 if graph not found.
+    """
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unsupported file type '{ext}'. "
+            f"Allowed: {', '.join(sorted(ALLOWED_EXTENSIONS))}",
+        )
+
+    content = await file.read()
+    if len(content) == 0:
+        raise HTTPException(status_code=422, detail="File is empty")
+
+    text = content.decode("utf-8")
+
     graph_row = await fetch_one(
         "SELECT llm_config FROM mnemosine_mgmt.graphs WHERE id=$1", graph_id
     )
     if graph_row is None:
         raise HTTPException(status_code=404, detail="Graph not found")
 
+    meta = json.loads(metadata)  # noqa: F841
+
     job_id = str(uuid.uuid4())
     await execute(
-        "INSERT INTO mnemosine_mgmt.ingestion_jobs (id, graph_id) VALUES ($1, $2)",
+        "INSERT INTO mnemosine_mgmt.ingestion_jobs (id, graph_id, file_name) VALUES ($1, $2, $3)",
         job_id,
         graph_id,
+        file.filename,
     )
     llm_config = graph_row["llm_config"]
     if isinstance(llm_config, str):
         llm_config = json.loads(llm_config)
-    ingest_task.delay(graph_id, body.text, dict(llm_config), job_id)
+    ingest_task.delay(graph_id, text, dict(llm_config), job_id)
     return {"job_id": job_id}
 
 
