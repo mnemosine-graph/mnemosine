@@ -10,3 +10,7 @@ __pycache__/
 dist/
 *.egg-info/
 .claude
+skills-lock.json
+.agents/
+docs/specs/.env.test
+docs/specs/node_modules

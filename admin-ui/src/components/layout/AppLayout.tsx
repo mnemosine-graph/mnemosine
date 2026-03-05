@@ -28,10 +28,10 @@ export default function AppLayout({ children, selectedGraph, onGraphChange, canW
 
   const navOptions = canWrite
     ? [
-        { label: "Retrieval", value: "retrieval" },
-        { label: "Ingestion", value: "ingestion" },
+        { label: <span data-testid="nav-tab-retrieval">Retrieval</span>, value: "retrieval" },
+        { label: <span data-testid="nav-tab-ingestion">Ingestion</span>, value: "ingestion" },
       ]
-    : [{ label: "Retrieval", value: "retrieval" }];
+    : [{ label: <span data-testid="nav-tab-retrieval">Retrieval</span>, value: "retrieval" }];
 
   return (
     <Layout style={{ minHeight: "100vh" }}>
@@ -42,7 +42,8 @@ export default function AppLayout({ children, selectedGraph, onGraphChange, canW
           value={selectedGraph ?? undefined}
           onChange={onGraphChange}
           style={{ width: 300 }}
-          options={graphs.map((g) => ({ label: g.name, value: g.id }))}
+          data-testid="ingestion-graph-selector"
+          options={graphs.map((g) => ({ label: <span data-testid={`ingestion-graph-option-${g.id}`}>{g.name}</span>, value: g.id }))}
         />
         {selectedGraph && (
           <Segmented

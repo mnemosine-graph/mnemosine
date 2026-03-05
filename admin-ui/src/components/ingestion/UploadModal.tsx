@@ -78,6 +78,7 @@ export default function UploadModal({ open, graphId, onClose, onSuccess, retryFi
       title="Upload files for ingestion"
       open={open}
       onCancel={handleClose}
+      data-testid="ingestion-upload-modal"
       footer={[
         <Button key="cancel" onClick={handleClose}>
           Cancel
@@ -88,6 +89,7 @@ export default function UploadModal({ open, graphId, onClose, onSuccess, retryFi
           loading={uploading}
           disabled={fileList.length === 0}
           onClick={handleSubmit}
+          data-testid="ingestion-upload-submit"
         >
           Upload
         </Button>,
@@ -107,6 +109,7 @@ export default function UploadModal({ open, graphId, onClose, onSuccess, retryFi
             closable
             onClose={() => setErrors([])}
             message="Upload errors"
+            data-testid="ingestion-upload-error"
             description={
               <ul style={{ margin: 0, paddingLeft: 20 }}>
                 {errors.map((e, i) => (
@@ -124,6 +127,7 @@ export default function UploadModal({ open, graphId, onClose, onSuccess, retryFi
           onRemove={(file) => {
             setFileList((prev) => prev.filter((f) => f.uid !== file.uid));
           }}
+          data-testid="ingestion-upload-dropzone"
         >
           <p className="ant-upload-drag-icon">
             <InboxOutlined />

@@ -4,15 +4,19 @@ import json
 import os
 import uuid
 
+import structlog
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
 
 from mnemosine.api.deps import check_permission, require_permission
 from mnemosine.db.postgres import execute, fetch_all, fetch_one
 from mnemosine.ingestion.pipeline import ingest_task
 
+logger = structlog.get_logger()
+
 router = APIRouter(tags=["ingestion"])
 
 ALLOWED_EXTENSIONS = {".txt", ".md"}
+MAX_FILE_SIZE = 50 * 1024 * 1024
 
 
 @router.post(
@@ -36,10 +40,12 @@ async def ingest(
         Dict with the created job_id.
 
     Raises:
-        HTTPException: 422 if file type is unsupported or file is empty.
+        HTTPException: 422 if file type is unsupported, file is empty,
+            file exceeds size limit, or file is not valid UTF-8.
         HTTPException: 404 if graph not found.
     """
-    ext = os.path.splitext(file.filename or "")[1].lower()
+    safe_filename = os.path.basename(file.filename or "unknown")
+    ext = os.path.splitext(safe_filename)[1].lower()
     if ext not in ALLOWED_EXTENSIONS:
         raise HTTPException(
             status_code=422,
@@ -51,7 +57,18 @@ async def ingest(
     if len(content) == 0:
         raise HTTPException(status_code=422, detail="File is empty")
 
-    text = content.decode("utf-8")
+    if len(content) > MAX_FILE_SIZE:
+        raise HTTPException(
+            status_code=422,
+            detail=f"File exceeds maximum size of {MAX_FILE_SIZE} bytes",
+        )
+
+    try:
+        text = content.decode("utf-8")
+    except UnicodeDecodeError:
+        raise HTTPException(
+            status_code=422, detail="File is not valid UTF-8 text"
+        ) from None
 
     graph_row = await fetch_one(
         "SELECT llm_config FROM mnemosine_mgmt.graphs WHERE id=$1", graph_id
@@ -59,19 +76,23 @@ async def ingest(
     if graph_row is None:
         raise HTTPException(status_code=404, detail="Graph not found")
 
-    meta = json.loads(metadata)  # noqa: F841
-
     job_id = str(uuid.uuid4())
     await execute(
         "INSERT INTO mnemosine_mgmt.ingestion_jobs (id, graph_id, file_name) VALUES ($1, $2, $3)",
         job_id,
         graph_id,
-        file.filename,
+        safe_filename,
     )
     llm_config = graph_row["llm_config"]
     if isinstance(llm_config, str):
         llm_config = json.loads(llm_config)
     ingest_task.delay(graph_id, text, dict(llm_config), job_id)
+    logger.info(
+        "ingestion.job_created",
+        graph_id=graph_id,
+        job_id=job_id,
+        file_name=safe_filename,
+    )
     return {"job_id": job_id}
 
 

@@ -151,3 +151,16 @@ def test_ingest_accepts_md_file(mock_perm: AsyncMock) -> None:
         )
     assert resp.status_code == 202
     assert "job_id" in resp.json()
+
+
+@patch("mnemosine.api.deps.check_permission", new_callable=AsyncMock)
+def test_ingest_rejects_invalid_utf8(mock_perm: AsyncMock) -> None:
+    """POST /graphs/{graph_id}/ingest returns 422 for non-UTF-8 content."""
+    invalid_bytes = b"\xff\xfe\x80\x81"
+    resp = client.post(
+        f"/graphs/{GRAPH_ID}/ingest",
+        files={"file": ("bad.txt", invalid_bytes, "text/plain")},
+        headers=HEADERS,
+    )
+    assert resp.status_code == 422
+    assert "UTF-8" in resp.json()["detail"]

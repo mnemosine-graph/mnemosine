@@ -61,7 +61,7 @@ export default function IngestionPage({ graphId }: Props) {
       title: "File",
       dataIndex: "file_name",
       key: "file_name",
-      render: (v: string | null) => v ?? "-",
+      render: (v: string | null) => <span data-testid="ingestion-job-filename">{v ?? "-"}</span>,
     },
     {
       title: "Status",
@@ -69,20 +69,20 @@ export default function IngestionPage({ graphId }: Props) {
       key: "status",
       render: (status: IngestionJob["status"]) => {
         const { color, label } = STATUS_TAG[status];
-        return <Tag color={color}>{label}</Tag>;
+        return <Tag color={color} data-testid="ingestion-job-status">{label}</Tag>;
       },
     },
     {
       title: "Created",
       dataIndex: "created_at",
       key: "created_at",
-      render: formatDate,
+      render: (v: string | null) => <span data-testid="ingestion-job-timestamp">{formatDate(v)}</span>,
     },
     {
       title: "Completed",
       dataIndex: "completed_at",
       key: "completed_at",
-      render: formatDate,
+      render: (v: string | null) => <span data-testid="ingestion-job-timestamp">{formatDate(v)}</span>,
     },
     {
       title: "Result",
@@ -91,7 +91,12 @@ export default function IngestionPage({ graphId }: Props) {
         if (!record.result) return "-";
         const e = record.result.entities_created ?? 0;
         const r = record.result.relations_created ?? 0;
-        return `${e} entities, ${r} relations`;
+        return (
+          <>
+            <span data-testid="ingestion-job-entity-count">{e}</span>{" entities, "}
+            <span data-testid="ingestion-job-relation-count">{r}</span>{" relations"}
+          </>
+        );
       },
     },
     {
@@ -103,6 +108,7 @@ export default function IngestionPage({ graphId }: Props) {
           <Button
             size="small"
             icon={<ReloadOutlined />}
+            data-testid="ingestion-job-retry-button"
             onClick={() => { setRetryFileName(record.file_name); setModalOpen(true); }}
           >
             Retry
@@ -116,7 +122,7 @@ export default function IngestionPage({ graphId }: Props) {
     <div style={{ maxWidth: 1200, margin: "0 auto", width: "100%" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
         <Title level={3} style={{ margin: 0 }}>Ingestion Jobs</Title>
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => { setRetryFileName(null); setModalOpen(true); }}>
+        <Button type="primary" icon={<PlusOutlined />} data-testid="ingestion-add-file-button" onClick={() => { setRetryFileName(null); setModalOpen(true); }}>
           Add file
         </Button>
       </div>
@@ -129,6 +135,7 @@ export default function IngestionPage({ graphId }: Props) {
           message="Failed to load jobs"
           description={pollError}
           style={{ marginBottom: 16 }}
+          data-testid="ingestion-polling-error"
         />
       )}
 
@@ -138,6 +145,7 @@ export default function IngestionPage({ graphId }: Props) {
         rowKey="id"
         loading={loading}
         pagination={{ pageSize: 20 }}
+        data-testid="ingestion-jobs-table"
       />
 
       <UploadModal
