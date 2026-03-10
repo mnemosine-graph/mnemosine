@@ -1,14 +1,14 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Tabs, Table, Tag, Typography, message, Spin, Select, Button } from "antd";
 import { DeleteOutlined } from "@ant-design/icons";
-import type { ElementDefinition } from "cytoscape";
+import Graph from "graphology";
 import { useAuth } from "../hooks/useAuth";
 import type { QueryRequest, GraphInfo, CypherQueryResponse } from "../api/types";
 import TextQueryPanel from "../components/query/TextQueryPanel";
 import CypherEditor from "../components/query/CypherEditor";
-import CytoscapeViewer, { classColor, getQueryHistory, pushQueryHistory, clearQueryHistory } from "../components/graph/CytoscapeViewer";
+import SigmaViewer, { getQueryHistory, pushQueryHistory, clearQueryHistory } from "../components/graph/SigmaViewer";
 import DetailDrawer from "../components/graph/DetailDrawer";
-import { subgraphToElements, cypherRowsToElements } from "../components/graph/graph-utils";
+import { subgraphToGraph, cypherRowsToGraph, classColor } from "../components/graph/graph-utils";
 
 interface Props {
   graphId: string;
@@ -17,19 +17,16 @@ interface Props {
 
 export default function GraphExplorer({ graphId, graphInfo }: Props) {
   const { client } = useAuth();
-  const [elements, setElements] = useState<ElementDefinition[]>([]);
+  const [graph, setGraph] = useState<Graph | null>(null);
   const [scalarRows, setScalarRows] = useState<Record<string, unknown>[]>([]);
   const [scalarColumns, setScalarColumns] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
-  const [layout, setLayout] = useState("cose");
-  const [layoutKey, setLayoutKey] = useState(0);
   const [selected, setSelected] = useState<Record<string, unknown> | null>(null);
   const [currentQuery, setCurrentQuery] = useState<string | null>(null);
   const [historyVersion, setHistoryVersion] = useState(0);
 
   const queryHistory = useMemo(() => getQueryHistory(), [currentQuery, historyVersion]);
 
-  // Save current query to history when it changes
   useEffect(() => {
     if (currentQuery) pushQueryHistory(currentQuery);
   }, [currentQuery]);
@@ -49,10 +46,9 @@ export default function GraphExplorer({ graphId, graphInfo }: Props) {
         const resp = await client.query(graphId, req);
         if (resp.subgraph && typeof resp.subgraph === "object") {
           const sub = resp.subgraph as { entities: []; relations: [] };
-          setElements(subgraphToElements(sub));
-          setLayoutKey((k) => k + 1);
+          setGraph(subgraphToGraph(sub));
         } else {
-          setElements([]);
+          setGraph(null);
         }
       } catch (err) {
         message.error(String(err));
@@ -73,13 +69,12 @@ export default function GraphExplorer({ graphId, graphInfo }: Props) {
           cypher,
           output_format: "json",
         });
-        const { nodes, edges, scalarRows: sRows } = cypherRowsToElements(resp.rows);
-        if (nodes.length > 0 || edges.length > 0) {
-          setElements([...nodes, ...edges]);
-          setLayoutKey((k) => k + 1);
+        const { graph: g, scalarRows: sRows } = cypherRowsToGraph(resp.rows);
+        if (g.order > 0) {
+          setGraph(g);
           setScalarRows(sRows);
         } else {
-          setElements([]);
+          setGraph(null);
           setScalarRows(resp.rows);
         }
         setScalarColumns(resp.columns);
@@ -92,9 +87,36 @@ export default function GraphExplorer({ graphId, graphInfo }: Props) {
     [client, graphId],
   );
 
+  const handleExpandNode = useCallback(
+    async (nodeId: string) => {
+      if (!client || !graph) return;
+      try {
+        const cypher = `SELECT * FROM cypher('${graphId}', $$ MATCH (n)-[r]-(m) WHERE id(n) = ${nodeId} RETURN n, r, m $$) AS (n agtype, r agtype, m agtype)`;
+        const resp: CypherQueryResponse = await client.cypherQuery(graphId, {
+          cypher,
+          output_format: "json",
+        });
+        const { graph: newGraph } = cypherRowsToGraph(resp.rows);
+        newGraph.forEachNode((node, attrs) => {
+          if (!graph.hasNode(node)) {
+            graph.addNode(node, attrs);
+          }
+        });
+        newGraph.forEachEdge((edge, attrs, source, target) => {
+          if (!graph.hasEdge(edge) && graph.hasNode(source) && graph.hasNode(target)) {
+            graph.addEdgeWithKey(edge, source, target, attrs);
+          }
+        });
+        setGraph(graph.copy());
+      } catch (err) {
+        message.error(String(err));
+      }
+    },
+    [client, graphId, graph],
+  );
+
   const handleQuerySelect = useCallback(
     (query: string) => {
-      // Detect if it looks like Cypher (starts with MATCH, RETURN, etc.)
       const upper = query.trimStart().toUpperCase();
       if (upper.startsWith("MATCH") || upper.startsWith("RETURN") || upper.startsWith("CREATE") || upper.startsWith("OPTIONAL")) {
         handleCypherQuery(query);
@@ -133,10 +155,8 @@ export default function GraphExplorer({ graphId, graphInfo }: Props) {
 
   return (
     <div style={{ display: "flex", height: "calc(100vh - 64px)" }}>
-      {/* Left panel */}
       <div style={{ width: 320, padding: 16, borderRight: "1px solid #f0f0f0", overflow: "auto" }}>
         <Tabs items={queryTabs} size="small" />
-        {/* Entity classes legend */}
         {graphInfo && graphInfo.entity_classes.length > 0 && (
           <div style={{ marginTop: 16, padding: "8px 12px", background: "#fafafa", borderRadius: 6 }}>
             <Typography.Text type="secondary" style={{ fontSize: 11, display: "block", marginBottom: 6 }}>
@@ -153,9 +173,7 @@ export default function GraphExplorer({ graphId, graphInfo }: Props) {
         )}
       </div>
 
-      {/* Main canvas */}
       <div style={{ flex: 1, position: "relative", display: "flex", flexDirection: "column" }}>
-        {/* Query history bar — always visible */}
         {queryHistory.length > 0 && (
           <div style={{ padding: "8px 12px", borderBottom: "1px solid #f0f0f0", display: "flex", gap: 8, alignItems: "center" }}>
             <Select
@@ -182,13 +200,11 @@ export default function GraphExplorer({ graphId, graphInfo }: Props) {
           <Spin spinning={loading} style={{ position: "absolute", top: "50%", left: "50%", zIndex: 10 }}>
             <div />
           </Spin>
-          {elements.length > 0 ? (
-            <CytoscapeViewer
-              elements={elements}
-              layout={layout}
-              layoutKey={layoutKey}
-              onLayoutChange={(l) => { setLayout(l); setLayoutKey((k) => k + 1); }}
+          {graph && graph.order > 0 ? (
+            <SigmaViewer
+              graph={graph}
               onSelect={setSelected}
+              onExpandNode={handleExpandNode}
             />
           ) : (
             !loading && (
@@ -198,7 +214,6 @@ export default function GraphExplorer({ graphId, graphInfo }: Props) {
             )
           )}
 
-          {/* Scalar results table */}
           {scalarRows.length > 0 && (
             <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, maxHeight: "40%", overflow: "auto", background: "#fff", borderTop: "1px solid #f0f0f0" }}>
               <Table
@@ -212,7 +227,6 @@ export default function GraphExplorer({ graphId, graphInfo }: Props) {
         </div>
       </div>
 
-      {/* Detail drawer */}
       <DetailDrawer data={selected} onClose={() => setSelected(null)} />
     </div>
   );
