@@ -2,7 +2,7 @@ import { useRef, useEffect, useCallback } from "react";
 import Sigma from "sigma";
 import Graph from "graphology";
 import FA2Layout from "graphology-layout-forceatlas2/worker";
-import type { SigmaNodeEventPayload, SigmaStageEventPayload } from "sigma/types";
+import type { SigmaNodeEventPayload, SigmaEdgeEventPayload, SigmaStageEventPayload } from "sigma/types";
 
 const QUERY_HISTORY_KEY = "mnemosine_query_history";
 const MAX_HISTORY = 20;
@@ -56,7 +56,7 @@ export default function SigmaViewer({ graph, onSelect, onExpandNode }: Props) {
     cleanup();
 
     const renderer = new Sigma(graph, containerRef.current, {
-      renderEdgeLabels: true,
+      renderEdgeLabels: false,
       defaultEdgeColor: EDGE_DEFAULT_COLOR,
       defaultEdgeType: "arrow",
       labelRenderedSizeThreshold: 6,
@@ -77,6 +77,9 @@ export default function SigmaViewer({ graph, onSelect, onExpandNode }: Props) {
           if (source !== hovered && target !== hovered) {
             res.color = DIM_COLOR;
             res.hidden = true;
+          } else {
+            // Show edge label when hovering a connected node
+            res.forceLabel = true;
           }
         }
         return res;
@@ -109,6 +112,11 @@ export default function SigmaViewer({ graph, onSelect, onExpandNode }: Props) {
     renderer.on("clickNode", ({ node }: SigmaNodeEventPayload) => {
       const attrs = graph.getNodeAttributes(node);
       onSelect({ id: node, ...attrs });
+    });
+    renderer.on("clickEdge", ({ edge }: SigmaEdgeEventPayload) => {
+      const attrs = graph.getEdgeAttributes(edge);
+      const [source, target] = graph.extremities(edge);
+      onSelect({ id: edge, source, target, ...attrs });
     });
     renderer.on("clickStage", (_e: SigmaStageEventPayload) => {
       onSelect(null);
