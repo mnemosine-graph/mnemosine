@@ -1,37 +1,49 @@
+import Graph from "graphology";
 import type { SubgraphEntity, SubgraphRelation } from "../../api/types";
-import type { ElementDefinition } from "cytoscape";
+
+const CLASS_COLORS = [
+  "#1890ff", "#52c41a", "#fa8c16", "#eb2f96", "#722ed1",
+  "#13c2c2", "#faad14", "#f5222d", "#2f54eb", "#a0d911",
+];
+
+export function classColor(entityClass: string): string {
+  let hash = 0;
+  for (let i = 0; i < entityClass.length; i++) {
+    hash = ((hash << 5) - hash + entityClass.charCodeAt(i)) | 0;
+  }
+  return CLASS_COLORS[Math.abs(hash) % CLASS_COLORS.length];
+}
 
 interface Subgraph {
   entities: SubgraphEntity[];
   relations: SubgraphRelation[];
 }
 
-export function subgraphToElements(subgraph: Subgraph): ElementDefinition[] {
-  const elements: ElementDefinition[] = [];
+export function subgraphToGraph(subgraph: Subgraph): Graph {
+  const graph = new Graph();
 
   for (const e of subgraph.entities) {
-    elements.push({
-      data: {
-        id: e.id,
-        label: e.name,
-        entityClass: e.class,
-        properties: e.properties,
-      },
+    graph.addNode(e.id, {
+      label: e.name,
+      entityClass: e.class,
+      color: classColor(e.class),
+      size: 10,
+      properties: e.properties,
+      x: Math.random() * 100,
+      y: Math.random() * 100,
     });
   }
 
   for (const r of subgraph.relations) {
-    elements.push({
-      data: {
-        id: `${r.from_id}-${r.relation}-${r.to_id}`,
-        source: r.from_id,
-        target: r.to_id,
+    const edgeKey = `${r.from_id}-${r.relation}-${r.to_id}`;
+    if (!graph.hasEdge(edgeKey)) {
+      graph.addEdgeWithKey(edgeKey, r.from_id, r.to_id, {
         label: r.relation,
-      },
-    });
+      });
+    }
   }
 
-  return elements;
+  return graph;
 }
 
 interface GraphObject {
@@ -69,81 +81,69 @@ function isEdge(val: unknown): val is EdgeObject {
   );
 }
 
-export function cypherRowsToElements(rows: Record<string, unknown>[]) {
-  const nodesMap = new Map<string, ElementDefinition>();
-  const edgesMap = new Map<string, ElementDefinition>();
+function addNodeFromCypher(graph: Graph, obj: GraphObject): void {
+  const id = String(obj.id);
+  if (!graph.hasNode(id)) {
+    const name = (obj.properties.name as string) ?? obj.label;
+    graph.addNode(id, {
+      label: name,
+      entityClass: obj.label,
+      color: classColor(obj.label),
+      size: 10,
+      properties: obj.properties,
+      x: Math.random() * 100,
+      y: Math.random() * 100,
+    });
+  }
+}
+
+function addEdgeFromCypher(graph: Graph, obj: EdgeObject): void {
+  const id = String(obj.id);
+  const source = String(obj.start_id);
+  const target = String(obj.end_id);
+  if (!graph.hasEdge(id) && graph.hasNode(source) && graph.hasNode(target)) {
+    graph.addEdgeWithKey(id, source, target, {
+      label: obj.label,
+      properties: obj.properties ?? {},
+    });
+  }
+}
+
+export function cypherRowsToGraph(rows: Record<string, unknown>[]): {
+  graph: Graph;
+  scalarRows: Record<string, unknown>[];
+} {
+  const graph = new Graph();
   const scalarRows: Record<string, unknown>[] = [];
+  const pendingEdges: EdgeObject[] = [];
 
   for (const row of rows) {
     let hasGraphObj = false;
     for (const val of Object.values(row)) {
       if (isNode(val)) {
         hasGraphObj = true;
-        const id = String(val.id);
-        if (!nodesMap.has(id)) {
-          nodesMap.set(id, {
-            data: {
-              id,
-              label: (val.properties.name as string) ?? val.label,
-              entityClass: val.label,
-              properties: val.properties,
-            },
-          });
-        }
+        addNodeFromCypher(graph, val);
       } else if (isEdge(val)) {
         hasGraphObj = true;
-        const id = String(val.id);
-        if (!edgesMap.has(id)) {
-          edgesMap.set(id, {
-            data: {
-              id,
-              source: String(val.start_id),
-              target: String(val.end_id),
-              label: val.label,
-            },
-          });
-        }
+        pendingEdges.push(val);
       } else if (Array.isArray(val)) {
-        // Path: alternating [vertex, edge, vertex, edge, vertex]
         for (const item of val) {
           if (isNode(item)) {
             hasGraphObj = true;
-            const id = String(item.id);
-            if (!nodesMap.has(id)) {
-              nodesMap.set(id, {
-                data: {
-                  id,
-                  label: (item.properties.name as string) ?? item.label,
-                  entityClass: item.label,
-                  properties: item.properties,
-                },
-              });
-            }
+            addNodeFromCypher(graph, item);
           } else if (isEdge(item)) {
             hasGraphObj = true;
-            const id = String(item.id);
-            if (!edgesMap.has(id)) {
-              edgesMap.set(id, {
-                data: {
-                  id,
-                  source: String(item.start_id),
-                  target: String(item.end_id),
-                  label: item.label,
-                },
-              });
-            }
+            pendingEdges.push(item);
           }
         }
       }
     }
-    if (!hasGraphObj) {
-      scalarRows.push(row);
-    }
+    if (!hasGraphObj) scalarRows.push(row);
   }
 
-  return {
-    nodes: Array.from(nodesMap.values()),
-    edges: Array.from(edgesMap.values()),
-    scalarRows,
-  };
+  for (const e of pendingEdges) {
+    addEdgeFromCypher(graph, e);
+  }
+
+  return { graph, scalarRows };
 }
