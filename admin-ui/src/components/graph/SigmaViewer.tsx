@@ -56,7 +56,8 @@ export default function SigmaViewer({ graph, onSelect, onExpandNode }: Props) {
     cleanup();
 
     const renderer = new Sigma(graph, containerRef.current, {
-      renderEdgeLabels: false,
+      renderEdgeLabels: true,
+      enableEdgeEvents: true,
       defaultEdgeColor: EDGE_DEFAULT_COLOR,
       defaultEdgeType: "arrow",
       labelRenderedSizeThreshold: 6,
@@ -78,9 +79,11 @@ export default function SigmaViewer({ graph, onSelect, onExpandNode }: Props) {
             res.color = DIM_COLOR;
             res.hidden = true;
           } else {
-            // Show edge label when hovering a connected node
             res.forceLabel = true;
           }
+        } else {
+          // Hide edge labels when nothing is hovered (show only on hover)
+          res.label = "";
         }
         return res;
       },
@@ -88,6 +91,7 @@ export default function SigmaViewer({ graph, onSelect, onExpandNode }: Props) {
 
     sigmaRef.current = renderer;
 
+    // --- ForceAtlas2 layout ---
     const layout = new FA2Layout(graph, {
       settings: {
         gravity: 1,
@@ -98,8 +102,10 @@ export default function SigmaViewer({ graph, onSelect, onExpandNode }: Props) {
     layout.start();
     layoutRef.current = layout;
 
-    const timer = setTimeout(() => layout.stop(), SETTLE_TIMEOUT_MS);
+    // Stop layout after settling
+    const settleTimer = setTimeout(() => layout.stop(), SETTLE_TIMEOUT_MS);
 
+    // --- Hover ---
     renderer.on("enterNode", ({ node }: SigmaNodeEventPayload) => {
       hoveredNodeRef.current = node;
       renderer.refresh();
@@ -109,6 +115,7 @@ export default function SigmaViewer({ graph, onSelect, onExpandNode }: Props) {
       renderer.refresh();
     });
 
+    // --- Click to select ---
     renderer.on("clickNode", ({ node }: SigmaNodeEventPayload) => {
       const attrs = graph.getNodeAttributes(node);
       onSelect({ id: node, ...attrs });
@@ -122,50 +129,44 @@ export default function SigmaViewer({ graph, onSelect, onExpandNode }: Props) {
       onSelect(null);
     });
 
+    // --- Double-click to expand ---
     renderer.on("doubleClickNode", ({ node, event }: SigmaNodeEventPayload) => {
       event.original.preventDefault();
       onExpandNode(node);
     });
 
-    renderer.on("downNode", ({ node }: SigmaNodeEventPayload) => {
+    // --- Drag behavior (sigma v3 pattern: downNode + moveBody + upNode/upStage) ---
+    renderer.on("downNode", ({ node, event }: SigmaNodeEventPayload) => {
       isDraggingRef.current = true;
       draggedNodeRef.current = node;
       graph.setNodeAttribute(node, "fixed", true);
-      renderer.getCamera().disable();
-      if (!layoutRef.current?.isRunning()) {
-        layoutRef.current?.start();
-        setTimeout(() => {
-          if (!isDraggingRef.current) layoutRef.current?.stop();
-        }, 3000);
-      }
+      // Lock bounding box to prevent camera from panning
+      if (!renderer.getCustomBBox()) renderer.setCustomBBox(renderer.getBBox());
+      event.preventSigmaDefault();
     });
 
-    const mousemoveHandler = (e: MouseEvent) => {
-      if (!isDraggingRef.current || !draggedNodeRef.current || !sigmaRef.current) return;
-      const pos = sigmaRef.current.viewportToGraph({
-        x: e.offsetX,
-        y: e.offsetY,
-      });
+    renderer.on("moveBody", ({ event }: SigmaStageEventPayload) => {
+      if (!isDraggingRef.current || !draggedNodeRef.current) return;
+      const pos = renderer.viewportToGraph(event);
       graph.setNodeAttribute(draggedNodeRef.current, "x", pos.x);
       graph.setNodeAttribute(draggedNodeRef.current, "y", pos.y);
-    };
+      event.preventSigmaDefault();
+      event.original.preventDefault();
+    });
 
-    const mouseupHandler = () => {
+    const handleDragEnd = () => {
       if (draggedNodeRef.current) {
-        graph.removeNodeAttribute(draggedNodeRef.current, "fixed");
+        graph.setNodeAttribute(draggedNodeRef.current, "fixed", false);
       }
       isDraggingRef.current = false;
       draggedNodeRef.current = null;
-      renderer.getCamera().enable();
+      renderer.setCustomBBox(null);
     };
-
-    containerRef.current.addEventListener("mousemove", mousemoveHandler);
-    containerRef.current.addEventListener("mouseup", mouseupHandler);
+    renderer.on("upNode", handleDragEnd);
+    renderer.on("upStage", handleDragEnd);
 
     return () => {
-      clearTimeout(timer);
-      containerRef.current?.removeEventListener("mousemove", mousemoveHandler);
-      containerRef.current?.removeEventListener("mouseup", mouseupHandler);
+      clearTimeout(settleTimer);
       cleanup();
     };
   }, [graph, onSelect, onExpandNode, cleanup]);
