@@ -101,6 +101,67 @@ _LLM_CONFIG_DICT: dict[str, object] = {
 }
 
 
+@pytest.mark.asyncio
+async def test_run_ingestion_embeds_description_not_name() -> None:
+    """Embedding text must be the entity description, not name+properties."""
+    from mnemosine.models.extraction import ExtractionEntity, ExtractionOutput
+
+    mock_ontology = {"yaml_content": _ONTOLOGY_YAML}
+
+    with (
+        patch(
+            "mnemosine.ingestion.pipeline.fetch_one",
+            new_callable=AsyncMock,
+            return_value=mock_ontology,
+        ),
+        patch(
+            "mnemosine.ingestion.pipeline.vector_search",
+            new_callable=AsyncMock,
+            return_value=[],
+        ),
+        patch("mnemosine.ingestion.pipeline.LLMClient") as mock_llm_cls,
+        patch("mnemosine.ingestion.pipeline.merge_entity", new_callable=AsyncMock) as mock_merge,
+        patch("mnemosine.ingestion.pipeline.merge_edge", new_callable=AsyncMock),
+        patch("mnemosine.ingestion.pipeline.upsert_embedding", new_callable=AsyncMock) as mock_upsert,
+        patch("mnemosine.ingestion.pipeline.execute", new_callable=AsyncMock),
+    ):
+        mock_llm = AsyncMock()
+        mock_llm.extract.return_value = ExtractionOutput(
+            entities=[
+                ExtractionEntity(
+                    id="person_mario",
+                    name="Mario",
+                    class_="Person",
+                    text_span="Mario",
+                    description="Mario is an Italian plumber who lives in Rome.",
+                    properties={"age": 30},
+                )
+            ],
+            relations=[],
+        )
+        mock_llm.embed.return_value = [0.1] * 1536
+        mock_llm_cls.return_value = mock_llm
+
+        await run_ingestion(
+            graph_id="test-uuid",
+            text="Mario è una persona.",
+            llm_config_dict=_LLM_CONFIG_DICT,
+        )
+
+    # embed() should be called with the description, not "{name} {prop_values}"
+    embed_calls = [str(c) for c in mock_llm.embed.call_args_list]
+    assert any("Mario is an Italian plumber" in c for c in embed_calls)
+
+    # upsert_embedding should receive description parameter
+    upsert_call = mock_upsert.call_args
+    assert "Mario is an Italian plumber" in str(upsert_call)
+
+    # merge_entity should store _description as a property
+    merge_call = mock_merge.call_args
+    props = merge_call.kwargs.get("properties") or merge_call[0][3]
+    assert props.get("_description") == "Mario is an Italian plumber who lives in Rome."
+
+
 def test_ingest_task_closes_pool_after_success() -> None:
     """Pool must be closed after task completes so the next asyncio.run() gets a fresh loop."""
     with (
