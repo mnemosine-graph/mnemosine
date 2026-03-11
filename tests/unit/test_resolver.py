@@ -5,9 +5,20 @@ from mnemosine.models.extraction import ExtractionEntity
 
 
 def _entity(
-    id: str, name: str, class_: str = "Person", props: dict[str, object] | None = None
+    id: str,
+    name: str,
+    class_: str = "Person",
+    props: dict[str, object] | None = None,
+    description: str = "",
 ) -> ExtractionEntity:
-    return ExtractionEntity(id=id, name=name, class_=class_, text_span=name, description="", properties=props or {})
+    return ExtractionEntity(
+        id=id,
+        name=name,
+        class_=class_,
+        text_span=name,
+        description=description,
+        properties=props or {},
+    )
 
 
 def test_exact_id_match_merges_properties() -> None:
@@ -33,3 +44,11 @@ def test_merge_properties_preserves_existing_non_null() -> None:
     assert merged["age"] == 30
     assert merged["city"] == "Roma"
     assert merged["job"] == "Dev"
+
+
+def test_exact_id_match_uses_new_description() -> None:
+    existing = [_entity("person_mario", "Mario", description="Old description.")]
+    new_ent = _entity("person_mario", "Mario Rossi", description="Updated description of Mario.")
+    resolved = resolve_entities([new_ent], existing)
+    mario = next(e for e in resolved if e.id == "person_mario")
+    assert mario.description == "Updated description of Mario."

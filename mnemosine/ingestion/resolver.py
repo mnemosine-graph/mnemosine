@@ -78,7 +78,7 @@ def resolve_entities(
                 entity.properties,
             )
             resolved[entity.id] = existing_by_id[entity.id].model_copy(
-                update={"properties": merged_props}
+                update={"properties": merged_props, "description": entity.description}
             )
         elif embeddings and entity.id in embeddings:
             existing_vecs = {k: embeddings[k] for k in existing_by_id if k in embeddings}
@@ -91,7 +91,7 @@ def resolve_entities(
                     entity.properties,
                 )
                 resolved[best_id] = existing_by_id[best_id].model_copy(
-                    update={"properties": merged_props}
+                    update={"properties": merged_props, "description": entity.description}
                 )
             else:
                 resolved[entity.id] = entity
