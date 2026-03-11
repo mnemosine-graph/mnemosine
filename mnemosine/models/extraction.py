@@ -8,6 +8,7 @@ class ExtractionEntity(BaseModel):
     name: str
     class_: str = Field(alias="class")
     text_span: str
+    description: str
     properties: dict[str, object]
 
     model_config = {"populate_by_name": True}

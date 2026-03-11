@@ -53,6 +53,7 @@ async def test_run_ingestion_calls_merge_for_each_entity() -> None:
                     name="Mario",
                     class_="Person",
                     text_span="Mario",
+                    description="Mario is a person.",
                     properties={},
                 )
             ],

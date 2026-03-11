@@ -69,6 +69,7 @@ async def run_ingestion(
                     "name": str(r["entity_name"]),
                     "class": str(r["entity_class"]),
                     "text_span": "",
+                    "description": "",
                     "properties": {},
                 }
             )

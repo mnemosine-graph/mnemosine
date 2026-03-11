@@ -66,6 +66,7 @@ def test_extraction_output_valid():
                 "name": "Mario",
                 "class": "Person",
                 "text_span": "Mario",
+                "description": "Mario is a person.",
                 "properties": {},
             }
         ],
@@ -74,6 +75,24 @@ def test_extraction_output_valid():
     out = ExtractionOutput.model_validate(data)
     assert len(out.entities) == 1
     assert len(out.relations) == 1
+
+
+def test_extraction_entity_requires_description():
+    data = {
+        "entities": [
+            {
+                "id": "person_mario",
+                "name": "Mario",
+                "class": "Person",
+                "text_span": "Mario",
+                "description": "Mario is an Italian plumber who lives in Rome.",
+                "properties": {},
+            }
+        ],
+        "relations": [],
+    }
+    out = ExtractionOutput.model_validate(data)
+    assert out.entities[0].description == "Mario is an Italian plumber who lives in Rome."
 
 
 def test_query_request_defaults():
