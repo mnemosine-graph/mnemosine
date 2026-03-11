@@ -29,12 +29,18 @@ Return ONLY a valid JSON object with this structure:
 {{
   "entities": [
     {{"id": "slug", "name": "Name", "class": "ClassName",
-      "text_span": "original text", "properties": {{}}}}
+      "text_span": "original text",
+      "description": "A concise 1-2 sentence description of this entity in context.",
+      "properties": {{}}}}
   ],
   "relations": [
     {{"relation": "relName", "from_id": "id1", "to_id": "id2"}}
   ]
 }}
+
+The "description" field is REQUIRED for every entity. It should be a concise, self-contained
+description (1-2 sentences) that captures who/what the entity is and its role in the text.
+This description will be used for semantic search, so make it informative and specific.
 """
 
 
