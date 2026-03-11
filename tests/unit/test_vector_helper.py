@@ -21,3 +21,12 @@ def test_build_search_query_selects_entity_class() -> None:
         top_k=5,
     )
     assert "entity_class" in sql
+
+
+def test_build_search_query_selects_description() -> None:
+    sql, _ = build_search_query(
+        graph_id="uuid-123",
+        embedding=[0.1, 0.2, 0.3],
+        top_k=5,
+    )
+    assert "description" in sql

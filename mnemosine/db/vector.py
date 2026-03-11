@@ -20,7 +20,7 @@ def build_search_query(
     """
     vec_str = "[" + ",".join(str(x) for x in embedding) + "]"
     sql = """
-        SELECT entity_id, entity_name, entity_class,
+        SELECT entity_id, entity_name, entity_class, description,
                1 - (embedding <=> $1::vector) AS similarity
         FROM mnemosine_mgmt.node_embeddings
         WHERE graph_id = $2
@@ -55,6 +55,7 @@ async def upsert_embedding(
     entity_id: str,
     entity_name: str,
     entity_class: str,
+    description: str,
     embedding: list[float],
 ) -> None:
     """Insert or update an entity's embedding vector.
@@ -64,17 +65,19 @@ async def upsert_embedding(
         entity_id: Unique slug identifier for the entity.
         entity_name: Human-readable entity name.
         entity_class: Ontology class label for the entity.
+        description: Short textual description of the entity.
         embedding: Vector representation of the entity.
     """
     vec_str = "[" + ",".join(str(x) for x in embedding) + "]"
     await execute(
         """
         INSERT INTO mnemosine_mgmt.node_embeddings
-            (graph_id, entity_id, entity_name, entity_class, embedding, updated_at)
-        VALUES ($1, $2, $3, $4, $5::vector, now())
+            (graph_id, entity_id, entity_name, entity_class, description, embedding, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6::vector, now())
         ON CONFLICT (graph_id, entity_id)
         DO UPDATE SET entity_name  = EXCLUDED.entity_name,
                       entity_class = EXCLUDED.entity_class,
+                      description  = EXCLUDED.description,
                       embedding    = EXCLUDED.embedding,
                       updated_at   = now()
         """,
@@ -82,5 +85,6 @@ async def upsert_embedding(
         entity_id,
         entity_name,
         entity_class,
+        description,
         vec_str,
     )
