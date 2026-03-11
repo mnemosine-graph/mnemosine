@@ -63,7 +63,9 @@ async def test_extract_prompt_requests_description() -> None:
         "relations": [],
     })
 
-    with patch("litellm.acompletion", new_callable=AsyncMock, return_value=mock_response) as mock_call:
+    with patch(
+        "litellm.acompletion", new_callable=AsyncMock, return_value=mock_response,
+    ) as mock_call:
         client = LLMClient(_make_config())
         result = await client.extract(
             text="Mario è un idraulico.",

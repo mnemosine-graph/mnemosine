@@ -28,13 +28,23 @@ async def write_extraction(
     relations_created = 0
 
     for entity in output.entities:
-        props: dict[str, object] = {"id": entity.id, "name": entity.name, **entity.properties}
+        props: dict[str, object] = {
+            "id": entity.id,
+            "name": entity.name,
+            "_description": entity.description,
+            **entity.properties,
+        }
         await merge_entity(graph_id, entity.id, entity.class_, props)
         entities_created += 1
 
         if entity.id in embeddings:
             await upsert_embedding(
-                graph_id, entity.id, entity.name, entity.class_, embeddings[entity.id]
+                graph_id,
+                entity.id,
+                entity.name,
+                entity.class_,
+                entity.description,
+                embeddings[entity.id],
             )
 
     for relation in output.relations:
