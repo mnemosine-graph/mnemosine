@@ -4,7 +4,7 @@
 
 **Goal:** Add three admin management pages to the existing admin-ui (Ontologies, API Keys, Role Bindings), accessible only when logged in with a master key, with full CRUD operations matching the existing backend API.
 
-**Architecture:** Three new page components following the established IngestionPage pattern (Ant Design Table + Modal for create/upload). A new "Admin" section in AppLayout navigation visible only to master_key auth type. Eight new ApiClient methods mapping 1:1 to backend endpoints. All new code follows existing conventions: vitest + testing-library for tests, Ant Design for UI, same file/folder structure.
+**Architecture:** Three new page components following the established IngestionPage pattern (Ant Design Table + Modal for create/upload). Two navigation zones in AppLayout: the existing graph-scoped Segmented (left, extended with Ontology for master_key users) and a new admin Segmented (right, for API Keys and Role Bindings). Eight new ApiClient methods mapping 1:1 to backend endpoints. All new code follows existing conventions: vitest + testing-library for tests, Ant Design for UI, same file/folder structure.
 
 **Tech Stack:** React 19, TypeScript, Ant Design 6, React Router 7, vitest, @testing-library/react
 
@@ -12,36 +12,30 @@
 
 ## Design Decisions
 
-### D1: Navigation model — Segmented with Admin section
+### D1: Navigation model — Two Segmented controls
 
-The current AppLayout uses `Segmented` for Retrieval/Ingestion tabs. Admin pages are fundamentally different: they are not graph-scoped (API Keys and Role Bindings operate across all graphs). Instead of adding them to the existing Segmented (which is graph-context-dependent), we add a second `Segmented` on the right side of the header for "Admin" pages, visible only when `authType === "master_key"`. This avoids coupling admin navigation with graph selection.
+The current AppLayout uses a single `Segmented` for graph-scoped tabs (Retrieval, Ingestion). API Keys and Role Bindings are global resources (not per-graph), so they belong in a separate navigation zone. Ontology IS graph-scoped (backend endpoint is `PUT/GET /graphs/{graph_id}/ontology`), so it belongs in the graph-scoped Segmented.
 
-**Justification:** API Keys and Role Bindings are global resources, not per-graph. Mixing them into the graph-scoped Segmented would be confusing. A separate admin nav section makes the scope clear.
-
-**Implementation:** Add admin nav items to AppLayout header, displayed only when `authType === "master_key"`. Admin routes (`/admin/api-keys`, `/admin/role-bindings`, `/admin/ontology`) are rendered in App.tsx independently of `selectedGraph`. The Ontology page is a special case: it IS graph-scoped, but it is a management action only available to master_key users, so it appears in the admin section but requires a graph to be selected (it will show a prompt to select a graph if none is selected).
-
-**Correction after re-analysis:** Ontology is per-graph (the backend endpoint is `PUT/GET /graphs/{graph_id}/ontology`). Rather than forcing it into a global admin section, the ontology page should appear in the graph-scoped navigation when the user is master_key. This way it naturally requires a graph selection.
-
-**Final navigation design:**
-- Graph-scoped tabs (visible when a graph is selected):
+**Design:**
+- **Graph-scoped Segmented** (left, shown when a graph is selected):
   - "Retrieval" — always visible
-  - "Ingestion" — visible when canWrite
-  - "Ontology" — visible when authType === "master_key"
-- Admin tabs (visible when authType === "master_key", independent of graph selection):
+  - "Ingestion" — visible when `canWrite`
+  - "Ontology" — visible when `authType === "master_key"`
+- **Admin Segmented** (right, before Logout button, shown when `authType === "master_key"`):
   - "API Keys"
   - "Role Bindings"
 
-The admin tabs will be a separate `Segmented` in the header, right-aligned before the Logout button. When a user clicks an admin tab, the graph-scoped content is replaced by the admin page. When they click a graph-scoped tab, the admin content is replaced.
+**Justification:** Mixing global admin pages into the graph-scoped Segmented would be confusing — users would see "API Keys" next to "Retrieval" and wonder which graph's keys they're viewing. Two Segmented controls make the scope visually clear. When navigating to an admin page, the graph-scoped Segmented deselects (and vice versa), reinforcing that these are different contexts. Ontology stays graph-scoped because the backend endpoint is per-graph.
 
-**Simplified approach:** Since the existing Segmented already handles navigation, we extend it. When `authType === "master_key"`, the Segmented options become: `Retrieval | Ingestion | Ontology | API Keys | Role Bindings`. The first three require a graph; the last two do not. This is the simplest approach and consistent with the existing pattern. If no graph is selected, clicking Retrieval/Ingestion/Ontology shows the "Select a graph" prompt.
+**Note on Ontology visibility:** The backend ontology endpoints use `require_permission("read"/"write")`, meaning any user with sufficient role could access them. However, we restrict Ontology to `master_key` in the UI since ontology management is an administrative action. Non-master users can still benefit from ontology via the extraction pipeline.
 
 ### D2: ApiClient method naming
 
 Follow the exact same pattern as existing methods: `listX`, `createX`, `deleteX`, `getX`, `uploadX`. The `request<T>` private method handles all JSON calls. The ontology upload uses `yaml_content` as a string in JSON body (not multipart), matching the backend `OntologyUploadRequest`.
 
-### D3: API Keys — show full key only on creation
+### D3: API Keys — show full key in table and on creation
 
-The backend returns the full key on `POST /api-keys` but only returns the key in list responses too (no hashing). Since this is an internal admin tool, we show the full key in the table and also show the newly created key in a success message with a copy button after creation. The list endpoint already returns `key`, `name`, `created_at`.
+The backend returns the full key on both `POST /api-keys` and `GET /api-keys` (no hashing). Since this is an internal admin tool, we show the full key in the table with a copyable tag, and also show the newly created key in a success alert with copy button after creation.
 
 ### D4: Role Bindings — graph and API key selectors
 
@@ -49,11 +43,11 @@ The create role binding form needs `api_key`, `graph_id`, and `role`. For UX, we
 
 ### D5: Ontology — YAML text editor
 
-The ontology page shows the current YAML content in a read-only textarea-like view. An "Edit" button switches to edit mode (a textarea). A "Save" button uploads the new content. We use a plain Ant Design `Input.TextArea` rather than adding CodeMirror YAML support, to keep dependencies minimal. The backend validates the YAML on upload and returns 422 on invalid content.
+The ontology page shows the current YAML content in a read-only `<pre>` block. An "Edit" button switches to edit mode (an `Input.TextArea`). A "Save" button uploads the new content. We use a plain Ant Design `Input.TextArea` rather than adding CodeMirror YAML support, to keep dependencies minimal. The backend validates the YAML on upload and returns 422 on invalid content.
 
 ### D6: Delete confirmation
 
-All delete/revoke actions use Ant Design's `Modal.confirm` for user confirmation, consistent with standard admin UI patterns. No accidental deletions.
+All delete/revoke actions use Ant Design's `Popconfirm` for user confirmation, consistent with standard admin UI patterns.
 
 ### D7: Route structure
 
@@ -62,9 +56,9 @@ New routes added to App.tsx:
 - `/api-keys` — master_key only, no graph required
 - `/role-bindings` — master_key only, no graph required
 
-### D8: No-delete response handling
+### D8: 204 response handling
 
-The backend returns 204 (no content) for DELETE endpoints. The `request<T>` method currently calls `resp.json()` on all responses, which would fail on 204. We need to add a `requestVoid` helper or handle 204 in the existing `request` method. We will modify `request` to return `undefined as T` when status is 204, which is clean and doesn't require a second method.
+The backend returns 204 (no content) for DELETE endpoints. The current `request<T>` method calls `resp.json()` on all responses, which fails on 204. We modify `request` to return `undefined as T` when status is 204.
 
 ---
 
@@ -237,7 +231,7 @@ export interface OntologyResponse {
 
 **Step 4: Handle 204 responses and add methods to client.ts**
 
-Modify the `request<T>` method in `admin-ui/src/api/client.ts` to handle 204:
+Modify the `request<T>` method in `admin-ui/src/api/client.ts` to handle 204. Replace the existing method body:
 
 ```typescript
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -260,7 +254,7 @@ Modify the `request<T>` method in `admin-ui/src/api/client.ts` to handle 204:
   }
 ```
 
-Add new methods to the `ApiClient` class:
+Add new methods to the `ApiClient` class (after the existing `ingest` method):
 
 ```typescript
   // --- API Keys ---
@@ -315,7 +309,7 @@ Add new methods to the `ApiClient` class:
   }
 ```
 
-Add the import for new types at the top of client.ts:
+Update the import at the top of client.ts:
 
 ```typescript
 import type {
@@ -698,20 +692,15 @@ describe("RoleBindingsPage", () => {
     });
   });
 
-  it("creates a new role binding", async () => {
+  it("opens create modal with form fields", async () => {
     mockListRoleBindings.mockResolvedValue([]);
     mockListApiKeys.mockResolvedValue([{ key: "key-1", name: "Prod", created_at: "" }]);
     mockListGraphs.mockResolvedValue([{ id: "g1", name: "Medical KG", created_at: "" }]);
-    mockCreateRoleBinding.mockResolvedValue({ id: "rb-new", api_key: "key-1", graph_id: "g1", role: "writer" });
 
     render(<RoleBindingsPage />);
 
     await userEvent.click(screen.getByRole("button", { name: /create/i }));
-    // Modal opens — fill in the form using Ant Design Select components
     const modal = await screen.findByRole("dialog");
-
-    // These will need to interact with Ant Design Select dropdowns
-    // The test verifies the createRoleBinding call was made correctly
     expect(modal).toBeInTheDocument();
   });
 
@@ -1234,10 +1223,11 @@ git commit -m "feat(admin-ui): add Ontology management page"
 
 ---
 
-## Task 5: Update AppLayout navigation for admin pages
+## Task 5: Update AppLayout and App.tsx for admin navigation and routing
 
 **Files:**
 - Modify: `admin-ui/src/components/layout/AppLayout.tsx`
+- Modify: `admin-ui/src/App.tsx`
 - Create: `admin-ui/src/__tests__/AppLayout-admin.test.tsx`
 
 **Step 1: Write failing tests for admin navigation visibility**
@@ -1250,23 +1240,15 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import AppLayout from "../components/layout/AppLayout";
 
-const mockUseAuth = vi.fn();
-vi.mock("../../hooks/useAuth", () => ({
-  useAuth: () => mockUseAuth(),
-}));
-
-// Need to mock relative to the test file's location
 vi.mock("../hooks/useAuth", () => ({
-  useAuth: () => mockUseAuth(),
+  useAuth: () => ({
+    client: { listGraphs: vi.fn().mockResolvedValue([]) },
+    logout: vi.fn(),
+  }),
 }));
 
 describe("AppLayout admin navigation", () => {
   it("shows API Keys and Role Bindings tabs when authType is master_key", async () => {
-    mockUseAuth.mockReturnValue({
-      client: { listGraphs: vi.fn().mockResolvedValue([]) },
-      logout: vi.fn(),
-      authType: "master_key",
-    });
     render(
       <MemoryRouter>
         <AppLayout selectedGraph={null} onGraphChange={vi.fn()} canWrite={false} authType="master_key">
@@ -1279,11 +1261,6 @@ describe("AppLayout admin navigation", () => {
   });
 
   it("hides admin tabs when authType is api_key", async () => {
-    mockUseAuth.mockReturnValue({
-      client: { listGraphs: vi.fn().mockResolvedValue([]) },
-      logout: vi.fn(),
-      authType: "api_key",
-    });
     render(
       <MemoryRouter>
         <AppLayout selectedGraph={null} onGraphChange={vi.fn()} canWrite={false} authType="api_key">
@@ -1296,11 +1273,6 @@ describe("AppLayout admin navigation", () => {
   });
 
   it("shows Ontology tab when master_key and graph selected", async () => {
-    mockUseAuth.mockReturnValue({
-      client: { listGraphs: vi.fn().mockResolvedValue([]) },
-      logout: vi.fn(),
-      authType: "master_key",
-    });
     render(
       <MemoryRouter>
         <AppLayout selectedGraph="g1" onGraphChange={vi.fn()} canWrite={true} authType="master_key">
@@ -1316,18 +1288,11 @@ describe("AppLayout admin navigation", () => {
 **Step 2: Run tests to verify they fail**
 
 Run: `cd admin-ui && npx vitest run src/__tests__/AppLayout-admin.test.tsx`
-Expected: FAIL — AppLayout does not accept `authType` prop, admin tabs not rendered
+Expected: FAIL — AppLayout does not accept `authType` prop
 
 **Step 3: Update AppLayout to accept authType and render admin navigation**
 
-Modify `admin-ui/src/components/layout/AppLayout.tsx`:
-
-The `Props` interface gains `authType: AuthType`. The navigation is split into two Segmented components:
-
-1. **Graph-scoped tabs** (left): Retrieval, Ingestion (if canWrite), Ontology (if master_key and graph selected)
-2. **Admin tabs** (right, before logout): API Keys, Role Bindings (if master_key)
-
-Updated file:
+Replace the full contents of `admin-ui/src/components/layout/AppLayout.tsx` with:
 
 ```tsx
 import { Layout, Select, Button, Segmented } from "antd";
@@ -1427,28 +1392,9 @@ export default function AppLayout({ children, selectedGraph, onGraphChange, canW
 }
 ```
 
-**Step 4: Run tests to verify they pass**
+**Step 4: Update App.tsx to add admin routes and pass authType to AppLayout**
 
-Run: `cd admin-ui && npx vitest run src/__tests__/AppLayout-admin.test.tsx`
-Expected: All PASS
-
-**Step 5: Commit**
-
-```bash
-git add admin-ui/src/components/layout/AppLayout.tsx admin-ui/src/__tests__/AppLayout-admin.test.tsx
-git commit -m "feat(admin-ui): add admin navigation tabs for master_key users"
-```
-
----
-
-## Task 6: Wire up routes in App.tsx
-
-**Files:**
-- Modify: `admin-ui/src/App.tsx`
-
-**Step 1: Update App.tsx to add admin routes and pass authType to AppLayout**
-
-Modify `admin-ui/src/App.tsx`:
+Replace the full contents of `admin-ui/src/App.tsx` with:
 
 ```tsx
 import { useState, useEffect } from "react";
@@ -1466,87 +1412,6 @@ import type { GraphInfo } from "./api/types";
 
 const ACCENT_COLOR = "#0d5e5e";
 
-function AppContent() {
-  const { apiKey, authType, client, login } = useAuth();
-  const [selectedGraph, setSelectedGraph] = useState<string | null>(null);
-  const [graphInfo, setGraphInfo] = useState<GraphInfo | null>(null);
-
-  useEffect(() => {
-    if (!client || !selectedGraph) {
-      setGraphInfo(null);
-      return;
-    }
-    client.getGraphInfo(selectedGraph).then(setGraphInfo).catch(() => setGraphInfo(null));
-  }, [client, selectedGraph]);
-
-  if (!apiKey) {
-    return <LoginPage onLogin={login} />;
-  }
-
-  const canWrite = graphInfo != null && ["writer", "admin", "master"].includes(graphInfo.role);
-  const isMaster = authType === "master_key";
-
-  return (
-    <AppLayout
-      selectedGraph={selectedGraph}
-      onGraphChange={setSelectedGraph}
-      canWrite={canWrite}
-      authType={authType}
-    >
-      <Routes>
-        {/* Graph-scoped routes */}
-        {selectedGraph && (
-          <>
-            <Route path="/retrieval" element={<GraphExplorer graphId={selectedGraph} graphInfo={graphInfo} />} />
-            {canWrite && (
-              <Route path="/ingestion" element={<IngestionPage graphId={selectedGraph} />} />
-            )}
-            {isMaster && (
-              <Route path="/ontology" element={<OntologyPage graphId={selectedGraph} />} />
-            )}
-          </>
-        )}
-
-        {/* Admin routes (master_key only, no graph required) */}
-        {isMaster && (
-          <>
-            <Route path="/api-keys" element={<ApiKeysPage />} />
-            <Route path="/role-bindings" element={<RoleBindingsPage />} />
-          </>
-        )}
-
-        {/* Default redirect */}
-        <Route path="*" element={<Navigate to="/retrieval" replace />} />
-      </Routes>
-
-      {/* Show prompt when graph-scoped page but no graph selected */}
-      {!selectedGraph && (
-        <div style={{ padding: 24, textAlign: "center", color: "#999", marginTop: 100 }}>
-          Select a graph to start exploring
-        </div>
-      )}
-    </AppLayout>
-  );
-}
-
-export default function App() {
-  return (
-    <BrowserRouter basename="/admin">
-      <ConfigProvider theme={{ token: { colorPrimary: ACCENT_COLOR } }}>
-        <AuthProvider>
-          <AppContent />
-        </AuthProvider>
-      </ConfigProvider>
-    </BrowserRouter>
-  );
-}
-```
-
-Note: The `{!selectedGraph && ...}` prompt div is rendered outside Routes. We need to refine this — the prompt should only show when the user is on a graph-scoped route but has no graph selected. Admin routes should work without a graph. Let's simplify: remove the conditional around graph-scoped routes and handle the "no graph" state inside each page, OR keep the current approach but only show the prompt when not on an admin route.
-
-**Refined approach for the content area:**
-
-```tsx
 function AppContent() {
   const { apiKey, authType, client, login } = useAuth();
   const [selectedGraph, setSelectedGraph] = useState<string | null>(null);
@@ -1612,63 +1477,45 @@ function AppContent() {
     </AppLayout>
   );
 }
+
+export default function App() {
+  return (
+    <BrowserRouter basename="/admin">
+      <ConfigProvider theme={{ token: { colorPrimary: ACCENT_COLOR } }}>
+        <AuthProvider>
+          <AppContent />
+        </AuthProvider>
+      </ConfigProvider>
+    </BrowserRouter>
+  );
+}
 ```
 
-**Step 2: Run the full test suite to verify nothing is broken**
+**Step 5: Run the AppLayout tests to verify they pass**
+
+Run: `cd admin-ui && npx vitest run src/__tests__/AppLayout-admin.test.tsx`
+Expected: All PASS
+
+**Step 6: Run the full test suite to verify nothing is broken**
 
 Run: `cd admin-ui && npx vitest run`
 Expected: All tests PASS
 
-**Step 3: Commit**
-
-```bash
-git add admin-ui/src/App.tsx
-git commit -m "feat(admin-ui): wire up admin routes for ontology, api-keys, role-bindings"
-```
-
----
-
-## Task 7: Update vite proxy config
-
-**Files:**
-- Modify: `admin-ui/vite.config.ts`
-
-The vite dev proxy already includes `/api-keys` and `/role-bindings`. The ontology endpoint is under `/graphs` which is also already proxied. No changes needed.
-
-**Step 1: Verify proxy config**
-
-Read `admin-ui/vite.config.ts` and confirm `/api-keys`, `/role-bindings`, and `/graphs` are all proxied. They are.
-
-**Step 2: Skip — no changes needed**
-
----
-
-## Task 8: Run full test suite and fix any issues
-
-**Step 1: Run the complete frontend test suite**
-
-Run: `cd admin-ui && npx vitest run`
-Expected: All tests PASS
-
-**Step 2: Run TypeScript type check**
+**Step 7: Run TypeScript type check**
 
 Run: `cd admin-ui && npx tsc -b --noEmit`
 Expected: No errors
 
-**Step 3: Run ESLint**
+**Step 8: Run ESLint**
 
 Run: `cd admin-ui && npx eslint .`
 Expected: No errors
 
-**Step 4: Fix any issues found in steps 1-3**
-
-If any tests fail or type errors are found, fix them here.
-
-**Step 5: Final commit if any fixes were needed**
+**Step 9: Fix any issues found in steps 6-8, then commit**
 
 ```bash
-git add -A
-git commit -m "fix(admin-ui): resolve lint and type issues in admin management pages"
+git add admin-ui/src/components/layout/AppLayout.tsx admin-ui/src/App.tsx admin-ui/src/__tests__/AppLayout-admin.test.tsx
+git commit -m "feat(admin-ui): add admin navigation and routes for ontology, api-keys, role-bindings"
 ```
 
 ---
@@ -1688,5 +1535,5 @@ git commit -m "fix(admin-ui): resolve lint and type issues in admin management p
 - `admin-ui/src/api/types.ts` — new interfaces: ApiKey, RoleBinding, CreateRoleBindingRequest, OntologyResponse
 - `admin-ui/src/api/client.ts` — 8 new methods, 204 handling in request()
 - `admin-ui/src/__tests__/api-client.test.ts` — 9 new tests for admin methods
-- `admin-ui/src/components/layout/AppLayout.tsx` — authType prop, admin nav tabs, ontology tab
+- `admin-ui/src/components/layout/AppLayout.tsx` — authType prop, two Segmented controls, ontology tab
 - `admin-ui/src/App.tsx` — admin routes, ontology route, authType prop passthrough
