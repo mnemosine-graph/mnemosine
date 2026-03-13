@@ -8,16 +8,16 @@
 
 **Tech Stack:** React 19, TypeScript, Ant Design 6, CodeMirror 6, Sigma.js 3, Vitest, React Testing Library
 
-**Important context:** There are no existing test files in the admin-ui. All test files referenced in this plan must be created from scratch. The `admin-ui/src/__tests__/` directory does not exist yet. Vitest is configured with `globals: true` in `vite.config.ts`, but tests should still import from `vitest` explicitly for clarity.
+**Important context:** The `admin-ui/src/__tests__/` directory already exists with test files for existing features (e.g., `api-client.test.ts`, `AppLayout-admin.test.tsx`, `LoginPage.test.tsx`, etc.). New tests for the ApiClient graph methods and the "Create Graph" nav entry must be **appended** to the existing test files `api-client.test.ts` and `AppLayout-admin.test.tsx` respectively, not written as new files. Other test files in this plan (`CreateGraphPage.test.tsx`, `DetailDrawer.test.tsx`, `GraphExplorer-legend.test.tsx`, `CypherEditor.test.tsx`) are genuinely new and should be created. Vitest is configured with `globals: true` in `vite.config.ts`, but tests should still import from `vitest` explicitly for clarity.
 
 ---
 
 ### Task 1: Add `createGraph` and `deleteGraph` to ApiClient
 
 **Files:**
-- Modify: `admin-ui/src/api/client.ts` (add methods before closing brace of class, line 142)
 - Modify: `admin-ui/src/api/types.ts` (add request/response types after `OntologyResponse`)
-- Create: `admin-ui/src/__tests__/api-client.test.ts`
+- Modify: `admin-ui/src/api/client.ts` (add methods after `uploadOntology`, before closing brace of class)
+- Modify: `admin-ui/src/__tests__/api-client.test.ts` (append new `describe` block to existing file)
 
 **Step 1: Add TypeScript types for graph creation**
 
@@ -46,24 +46,19 @@ export interface CreateGraphResponse {
 }
 ```
 
+These types mirror the backend Pydantic models in `mnemosine/models/graph.py` (`LLMProviderConfig`, `LLMConfig`) and the `CreateGraphRequest` in `mnemosine/api/routers/graphs.py`. The backend returns `{"graph_id": "..."}` with status 201 on success.
+
 **Step 2: Write the failing tests**
 
-Create `admin-ui/src/__tests__/api-client.test.ts` (new file — this directory does not exist yet):
+Append a new `describe` block to the **existing** file `admin-ui/src/__tests__/api-client.test.ts`, after the existing `describe("ApiClient admin methods", ...)` block:
 
 ```typescript
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { ApiClient } from "../api/client";
-
 describe("ApiClient graph methods", () => {
   let client: ApiClient;
-  let fetchSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     client = new ApiClient("test-master-key", "master_key");
-  });
-
-  afterEach(() => {
-    fetchSpy?.mockRestore();
+    vi.restoreAllMocks();
   });
 
   it("createGraph calls POST /graphs with name and llm_config", async () => {
@@ -74,11 +69,11 @@ describe("ApiClient graph methods", () => {
         embedding: { provider: "openai", base_url: "https://api.openai.com/v1", model: "text-embedding-3-small", api_key: "sk-test" },
       },
     };
-    fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ graph_id: "g1" }), { status: 201 }),
     );
     await client.createGraph(body);
-    expect(fetchSpy).toHaveBeenCalledWith(
+    expect(spy).toHaveBeenCalledWith(
       "/graphs",
       expect.objectContaining({
         method: "POST",
@@ -88,17 +83,19 @@ describe("ApiClient graph methods", () => {
   });
 
   it("deleteGraph calls DELETE /graphs/{id}", async () => {
-    fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(null, { status: 204 }),
     );
     await client.deleteGraph("g1");
-    expect(fetchSpy).toHaveBeenCalledWith(
+    expect(spy).toHaveBeenCalledWith(
       "/graphs/g1",
       expect.objectContaining({ method: "DELETE" }),
     );
   });
 });
 ```
+
+Note: The existing file already imports `describe, it, expect, vi, beforeEach` from `vitest` and `ApiClient` from `../api/client`. No additional imports are needed for the new describe block. The `CreateGraphRequest` type import is not needed in the test since we pass a plain object literal.
 
 **Step 3: Run tests to verify they fail**
 
@@ -107,7 +104,7 @@ Expected: FAIL — `client.createGraph` and `client.deleteGraph` are not functio
 
 **Step 4: Implement the methods**
 
-In `admin-ui/src/api/client.ts`, add `CreateGraphRequest` and `CreateGraphResponse` to the import from `"./types"`, then add two methods before the closing brace of the class (after `uploadOntology`):
+In `admin-ui/src/api/client.ts`, add `CreateGraphRequest` and `CreateGraphResponse` to the import from `"./types"` (line 1), then add two methods before the closing brace of the class (after `uploadOntology` at line 141):
 
 ```typescript
 // --- Graphs ---
@@ -127,7 +124,7 @@ deleteGraph(graphId: string): Promise<void> {
 **Step 5: Run tests to verify they pass**
 
 Run: `cd admin-ui && npx vitest run src/__tests__/api-client.test.ts`
-Expected: PASS
+Expected: PASS (all existing tests + 2 new tests)
 
 **Step 6: Commit**
 
@@ -415,26 +412,13 @@ git commit -m "feat(admin-ui): add CreateGraphPage component with form and tests
 **Files:**
 - Modify: `admin-ui/src/App.tsx` (add route)
 - Modify: `admin-ui/src/components/layout/AppLayout.tsx` (add nav entry)
-- Create: `admin-ui/src/__tests__/AppLayout-admin.test.tsx`
+- Modify: `admin-ui/src/__tests__/AppLayout-admin.test.tsx` (append new tests to existing file)
 
 **Step 1: Write the failing test**
 
-Create `admin-ui/src/__tests__/AppLayout-admin.test.tsx` (new file):
+Append two new `it` blocks to the **existing** `describe("AppLayout admin navigation", ...)` block in `admin-ui/src/__tests__/AppLayout-admin.test.tsx`. The file already has 5 tests covering API Keys, Role Bindings, and Ontology visibility. Add after the last `it` block (after the "hides Ontology tab when no graph is selected" test):
 
 ```tsx
-import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
-import AppLayout from "../components/layout/AppLayout";
-
-vi.mock("../hooks/useAuth", () => ({
-  useAuth: () => ({
-    client: { listGraphs: vi.fn().mockResolvedValue([]) },
-    logout: vi.fn(),
-  }),
-}));
-
-describe("AppLayout admin navigation", () => {
   it("shows Create Graph tab when authType is master_key", () => {
     render(
       <MemoryRouter>
@@ -456,29 +440,23 @@ describe("AppLayout admin navigation", () => {
     );
     expect(screen.queryByText(/create graph/i)).not.toBeInTheDocument();
   });
-});
 ```
 
 **Step 2: Run test to verify it fails**
 
 Run: `cd admin-ui && npx vitest run src/__tests__/AppLayout-admin.test.tsx`
-Expected: FAIL — "Create Graph" not found
+Expected: FAIL — "Create Graph" not found (existing tests still pass, 2 new tests fail)
 
 **Step 3: Add the navigation entry to AppLayout**
 
 In `admin-ui/src/components/layout/AppLayout.tsx`:
 
-1. Add `"create-graph"` to the `isAdminPage` check on line 58:
-   ```typescript
-   const isAdminPage = ["api-keys", "role-bindings", "create-graph"].includes(currentPage);
-   ```
-
-2. Add the pathname detection (after line 37):
+1. Add pathname detection for `create-graph` (after line 37, the `role-bindings` check):
    ```typescript
    else if (pathname.startsWith("/create-graph")) currentPage = "create-graph";
    ```
 
-3. Add "Create Graph" to the `adminNavOptions` array (line 51-56), inserting it as the first entry:
+2. Add "Create Graph" to the `adminNavOptions` array (lines 51-56), inserting it as the first entry:
    ```typescript
    const adminNavOptions = isMaster
      ? [
@@ -487,6 +465,11 @@ In `admin-ui/src/components/layout/AppLayout.tsx`:
          { label: <span data-testid="nav-tab-role-bindings">Role Bindings</span>, value: "role-bindings" },
        ]
      : [];
+   ```
+
+3. Add `"create-graph"` to the `isAdminPage` check (line 58):
+   ```typescript
+   const isAdminPage = ["api-keys", "role-bindings", "create-graph"].includes(currentPage);
    ```
 
 **Step 4: Add the route to App.tsx**
@@ -498,7 +481,7 @@ In `admin-ui/src/App.tsx`:
    import CreateGraphPage from "./pages/CreateGraphPage";
    ```
 
-2. Add route inside the `{isMaster && (<> ... </>)}` block (after the existing admin routes, line 54):
+2. Add route inside the `{isMaster && (<> ... </>)}` block (after the existing admin routes at line 54):
    ```tsx
    <Route path="/create-graph" element={<CreateGraphPage />} />
    ```
@@ -506,7 +489,7 @@ In `admin-ui/src/App.tsx`:
 **Step 5: Run tests to verify they pass**
 
 Run: `cd admin-ui && npx vitest run src/__tests__/AppLayout-admin.test.tsx`
-Expected: PASS
+Expected: PASS (all 7 tests — 5 existing + 2 new)
 
 **Step 6: Commit**
 
@@ -1002,17 +985,17 @@ git commit -m "chore(admin-ui): fix lint and type issues"
 | `admin-ui/src/components/graph/SigmaViewer.tsx` | Modify | Hover triggers onSelect, remove click handlers |
 | `admin-ui/src/pages/GraphExplorer.tsx` | Modify | Add legend click Cypher filter, remove `onClose` from DetailDrawer |
 | `admin-ui/src/components/query/CypherEditor.tsx` | Modify | Fix autocomplete guard, add `activateOnTyping`, add `lineWrapping` |
-| `admin-ui/src/__tests__/api-client.test.ts` | Create | createGraph/deleteGraph API call tests |
+| `admin-ui/src/__tests__/api-client.test.ts` | Modify | Append createGraph/deleteGraph API call tests to existing file |
 | `admin-ui/src/__tests__/CreateGraphPage.test.tsx` | Create | CreateGraphPage component tests |
-| `admin-ui/src/__tests__/AppLayout-admin.test.tsx` | Create | Create Graph nav visibility tests |
+| `admin-ui/src/__tests__/AppLayout-admin.test.tsx` | Modify | Append Create Graph nav visibility tests to existing file |
 | `admin-ui/src/__tests__/DetailDrawer.test.tsx` | Create | Fixed panel rendering tests |
 | `admin-ui/src/__tests__/GraphExplorer-legend.test.tsx` | Create | Legend click filter tests |
 | `admin-ui/src/__tests__/CypherEditor.test.tsx` | Create | Line wrapping and editor rendering tests |
 
 ## Test count: ~20 tests (medium fidelity as agreed)
-- Task 1: 2 tests (createGraph, deleteGraph API calls)
+- Task 1: 2 new tests appended to existing file (createGraph, deleteGraph API calls)
 - Task 2: 5 tests (form rendering, submit, success, error, button presence)
-- Task 3: 2 tests (nav visibility for master/non-master)
+- Task 3: 2 new tests appended to existing file (nav visibility for master/non-master)
 - Task 4: 5 tests (fixed panel rendering, node info, properties, edge info, empty state)
 - Task 5: 2 tests (click Person, click Organization Cypher query)
 - Task 6: 2 tests (line wrapping class present, editor renders)
