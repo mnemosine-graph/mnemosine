@@ -767,7 +767,7 @@ describe("GraphExplorer legend click", () => {
     await user.click(personTag);
 
     expect(mockCypherQuery).toHaveBeenCalledWith("g1", {
-      cypher: expect.stringContaining("Person"),
+      cypher: "MATCH (n:`Person`)-[r]-(m) RETURN n, r, m",
       output_format: "json",
     });
   });
@@ -784,7 +784,7 @@ describe("GraphExplorer legend click", () => {
     await user.click(orgTag);
 
     expect(mockCypherQuery).toHaveBeenCalledWith("g1", {
-      cypher: expect.stringContaining("Organization"),
+      cypher: "MATCH (n:`Organization`)-[r]-(m) RETURN n, r, m",
       output_format: "json",
     });
   });
@@ -804,11 +804,13 @@ In `admin-ui/src/pages/GraphExplorer.tsx`:
    ```typescript
    const handleLegendClick = useCallback(
      (entityClass: string) => {
-       handleCypherQuery(`MATCH (n:${entityClass})-[r]-(m) RETURN n, r, m`);
+       handleCypherQuery(`MATCH (n:\`${entityClass}\`)-[r]-(m) RETURN n, r, m`);
      },
      [handleCypherQuery],
    );
    ```
+
+   Note: backtick-escaping the label (`` `${entityClass}` ``) is idiomatic openCypher and protects against entity class names that contain spaces, hyphens, or reserved words.
 
 2. Modify the Tag in the legend (around line 167) to add onClick and cursor style:
    ```tsx
