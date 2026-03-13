@@ -8,14 +8,16 @@
 
 **Tech Stack:** React 19, TypeScript, Ant Design 6, CodeMirror 6, Sigma.js 3, Vitest, React Testing Library
 
+**Important context:** There are no existing test files in the admin-ui. All test files referenced in this plan must be created from scratch. The `admin-ui/src/__tests__/` directory does not exist yet. Vitest is configured with `globals: true` in `vite.config.ts`, but tests should still import from `vitest` explicitly for clarity.
+
 ---
 
 ### Task 1: Add `createGraph` and `deleteGraph` to ApiClient
 
 **Files:**
-- Modify: `admin-ui/src/api/client.ts:141-142` (before closing brace)
-- Modify: `admin-ui/src/api/types.ts` (add request/response types)
-- Test: `admin-ui/src/__tests__/api-client.test.ts`
+- Modify: `admin-ui/src/api/client.ts` (add methods before closing brace of class, line 142)
+- Modify: `admin-ui/src/api/types.ts` (add request/response types after `OntologyResponse`)
+- Create: `admin-ui/src/__tests__/api-client.test.ts`
 
 **Step 1: Add TypeScript types for graph creation**
 
@@ -46,39 +48,55 @@ export interface CreateGraphResponse {
 
 **Step 2: Write the failing tests**
 
-In `admin-ui/src/__tests__/api-client.test.ts`, add inside the `"ApiClient admin methods"` describe block:
+Create `admin-ui/src/__tests__/api-client.test.ts` (new file — this directory does not exist yet):
 
 ```typescript
-it("createGraph calls POST /graphs with name and llm_config", async () => {
-  const body = {
-    name: "test-graph",
-    llm_config: {
-      extraction: { provider: "openai", base_url: "https://api.openai.com/v1", model: "gpt-4o-mini", api_key: "sk-test" },
-      embedding: { provider: "openai", base_url: "https://api.openai.com/v1", model: "text-embedding-3-small", api_key: "sk-test" },
-    },
-  };
-  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-    new Response(JSON.stringify({ graph_id: "g1" }), { status: 201 }),
-  );
-  await client.createGraph(body);
-  expect(spy).toHaveBeenCalledWith(
-    "/graphs",
-    expect.objectContaining({
-      method: "POST",
-      body: JSON.stringify(body),
-    }),
-  );
-});
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { ApiClient } from "../api/client";
 
-it("deleteGraph calls DELETE /graphs/{id}", async () => {
-  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-    new Response(null, { status: 204 }),
-  );
-  await client.deleteGraph("g1");
-  expect(spy).toHaveBeenCalledWith(
-    "/graphs/g1",
-    expect.objectContaining({ method: "DELETE" }),
-  );
+describe("ApiClient graph methods", () => {
+  let client: ApiClient;
+  let fetchSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    client = new ApiClient("test-master-key", "master_key");
+  });
+
+  afterEach(() => {
+    fetchSpy?.mockRestore();
+  });
+
+  it("createGraph calls POST /graphs with name and llm_config", async () => {
+    const body = {
+      name: "test-graph",
+      llm_config: {
+        extraction: { provider: "openai", base_url: "https://api.openai.com/v1", model: "gpt-4o-mini", api_key: "sk-test" },
+        embedding: { provider: "openai", base_url: "https://api.openai.com/v1", model: "text-embedding-3-small", api_key: "sk-test" },
+      },
+    };
+    fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ graph_id: "g1" }), { status: 201 }),
+    );
+    await client.createGraph(body);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "/graphs",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    );
+  });
+
+  it("deleteGraph calls DELETE /graphs/{id}", async () => {
+    fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(null, { status: 204 }),
+    );
+    await client.deleteGraph("g1");
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "/graphs/g1",
+      expect.objectContaining({ method: "DELETE" }),
+    );
+  });
 });
 ```
 
@@ -89,17 +107,9 @@ Expected: FAIL — `client.createGraph` and `client.deleteGraph` are not functio
 
 **Step 4: Implement the methods**
 
-In `admin-ui/src/api/client.ts`, add the import for the new types and two methods before the closing brace of the class:
+In `admin-ui/src/api/client.ts`, add `CreateGraphRequest` and `CreateGraphResponse` to the import from `"./types"`, then add two methods before the closing brace of the class (after `uploadOntology`):
 
 ```typescript
-import type {
-  // ... existing imports ...
-  CreateGraphRequest,
-  CreateGraphResponse,
-} from "./types";
-
-// Inside ApiClient class, after uploadOntology:
-
 // --- Graphs ---
 
 createGraph(body: CreateGraphRequest): Promise<CreateGraphResponse> {
@@ -132,7 +142,7 @@ git commit -m "feat(admin-ui): add createGraph and deleteGraph to ApiClient"
 
 **Files:**
 - Create: `admin-ui/src/pages/CreateGraphPage.tsx`
-- Test: `admin-ui/src/__tests__/CreateGraphPage.test.tsx`
+- Create: `admin-ui/src/__tests__/CreateGraphPage.test.tsx`
 
 **Step 1: Write the failing tests**
 
@@ -405,33 +415,47 @@ git commit -m "feat(admin-ui): add CreateGraphPage component with form and tests
 **Files:**
 - Modify: `admin-ui/src/App.tsx` (add route)
 - Modify: `admin-ui/src/components/layout/AppLayout.tsx` (add nav entry)
-- Test: `admin-ui/src/__tests__/AppLayout-admin.test.tsx` (add assertion)
+- Create: `admin-ui/src/__tests__/AppLayout-admin.test.tsx`
 
 **Step 1: Write the failing test**
 
-In `admin-ui/src/__tests__/AppLayout-admin.test.tsx`, add inside the describe block:
+Create `admin-ui/src/__tests__/AppLayout-admin.test.tsx` (new file):
 
-```typescript
-it("shows Create Graph tab when authType is master_key", async () => {
-  render(
-    <MemoryRouter>
-      <AppLayout selectedGraph={null} onGraphChange={vi.fn()} canWrite={false} authType="master_key">
-        <div>content</div>
-      </AppLayout>
-    </MemoryRouter>,
-  );
-  expect(screen.getByText(/create graph/i)).toBeInTheDocument();
-});
+```tsx
+import { describe, it, expect, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import AppLayout from "../components/layout/AppLayout";
 
-it("hides Create Graph tab when authType is api_key", async () => {
-  render(
-    <MemoryRouter>
-      <AppLayout selectedGraph={null} onGraphChange={vi.fn()} canWrite={false} authType="api_key">
-        <div>content</div>
-      </AppLayout>
-    </MemoryRouter>,
-  );
-  expect(screen.queryByText(/create graph/i)).not.toBeInTheDocument();
+vi.mock("../hooks/useAuth", () => ({
+  useAuth: () => ({
+    client: { listGraphs: vi.fn().mockResolvedValue([]) },
+    logout: vi.fn(),
+  }),
+}));
+
+describe("AppLayout admin navigation", () => {
+  it("shows Create Graph tab when authType is master_key", () => {
+    render(
+      <MemoryRouter>
+        <AppLayout selectedGraph={null} onGraphChange={vi.fn()} canWrite={false} authType="master_key">
+          <div>content</div>
+        </AppLayout>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/create graph/i)).toBeInTheDocument();
+  });
+
+  it("hides Create Graph tab when authType is api_key", () => {
+    render(
+      <MemoryRouter>
+        <AppLayout selectedGraph={null} onGraphChange={vi.fn()} canWrite={false} authType="api_key">
+          <div>content</div>
+        </AppLayout>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText(/create graph/i)).not.toBeInTheDocument();
+  });
 });
 ```
 
@@ -454,7 +478,7 @@ In `admin-ui/src/components/layout/AppLayout.tsx`:
    else if (pathname.startsWith("/create-graph")) currentPage = "create-graph";
    ```
 
-3. Add "Create Graph" to the `adminNavOptions` array:
+3. Add "Create Graph" to the `adminNavOptions` array (line 51-56), inserting it as the first entry:
    ```typescript
    const adminNavOptions = isMaster
      ? [
@@ -474,7 +498,7 @@ In `admin-ui/src/App.tsx`:
    import CreateGraphPage from "./pages/CreateGraphPage";
    ```
 
-2. Add route inside the `{isMaster && (<> ... </>)}` block (after the existing admin routes):
+2. Add route inside the `{isMaster && (<> ... </>)}` block (after the existing admin routes, line 54):
    ```tsx
    <Route path="/create-graph" element={<CreateGraphPage />} />
    ```
@@ -498,15 +522,15 @@ git commit -m "feat(admin-ui): wire CreateGraphPage into routing and navigation"
 **Design decision:** The current `DetailDrawer` is an Ant Design `Drawer` that opens when a node is clicked. The requirements say: hover populates the side panel, single click does nothing, double-click expands. The approach:
 
 1. Replace `Drawer` with a plain fixed `div` panel (always visible on the right side of the graph area, ~300px wide).
-2. In `SigmaViewer`, change `clickNode` → no-op (remove the `onSelect` call from `clickNode`), and instead call `onSelect` from `enterNode`/`leaveNode` (hover).
-3. `doubleClickNode` already calls `onExpandNode` — keep that.
-4. In `GraphExplorer`, remove the `onClose` handler for the drawer since it's always visible.
+2. In `SigmaViewer`, call `onSelect` from `enterNode`/`leaveNode` (hover) instead of from `clickNode`. Remove `clickNode`, `clickEdge`, and `clickStage` handlers. Add `enterEdge`/`leaveEdge` handlers.
+3. `doubleClickNode` already calls `onExpandNode` — keep that unchanged.
+4. In `GraphExplorer`, remove the `onClose` prop from `DetailDrawer` since the panel is always visible.
 
 **Files:**
 - Modify: `admin-ui/src/components/graph/DetailDrawer.tsx` (replace Drawer with fixed div)
-- Modify: `admin-ui/src/components/graph/SigmaViewer.tsx` (hover → onSelect, click → no-op)
-- Modify: `admin-ui/src/pages/GraphExplorer.tsx` (remove onClose, adjust layout)
-- Test: `admin-ui/src/__tests__/DetailDrawer.test.tsx`
+- Modify: `admin-ui/src/components/graph/SigmaViewer.tsx` (hover triggers onSelect, remove click handlers)
+- Modify: `admin-ui/src/pages/GraphExplorer.tsx` (remove onClose from DetailDrawer)
+- Create: `admin-ui/src/__tests__/DetailDrawer.test.tsx`
 
 **Step 1: Write the failing tests**
 
@@ -558,7 +582,7 @@ describe("DetailDrawer (fixed panel)", () => {
 **Step 2: Run tests to verify they fail**
 
 Run: `cd admin-ui && npx vitest run src/__tests__/DetailDrawer.test.tsx`
-Expected: FAIL — DetailDrawer still expects `onClose` prop and uses Drawer
+Expected: FAIL — DetailDrawer still expects `onClose` prop and uses Drawer; current component returns `null` when `data` is null so no panel is rendered.
 
 **Step 3: Rewrite DetailDrawer as a fixed panel**
 
@@ -629,11 +653,11 @@ export default function DetailDrawer({ data }: Props) {
 }
 ```
 
-**Step 4: Update SigmaViewer to use hover for onSelect and no-op for click**
+**Step 4: Update SigmaViewer to use hover for onSelect and remove click handlers**
 
 In `admin-ui/src/components/graph/SigmaViewer.tsx`:
 
-1. Change the `enterNode` handler (around line 109-111) to also call `onSelect`:
+1. Change the `enterNode` handler (lines 109-112) to also call `onSelect`:
    ```typescript
    renderer.on("enterNode", ({ node }: SigmaNodeEventPayload) => {
      hoveredNodeRef.current = node;
@@ -643,7 +667,7 @@ In `admin-ui/src/components/graph/SigmaViewer.tsx`:
    });
    ```
 
-2. Change the `leaveNode` handler (around line 113-116) to clear selection:
+2. Change the `leaveNode` handler (lines 113-116) to clear selection:
    ```typescript
    renderer.on("leaveNode", () => {
      hoveredNodeRef.current = null;
@@ -652,9 +676,9 @@ In `admin-ui/src/components/graph/SigmaViewer.tsx`:
    });
    ```
 
-3. Remove the `clickNode` handler entirely (lines 119-121). Remove the `clickEdge` handler (lines 123-127). Remove the `clickStage` handler (lines 128-130).
+3. Remove the `clickNode` handler (lines 119-122), the `clickEdge` handler (lines 123-127), and the `clickStage` handler (lines 128-130). All three blocks are deleted entirely.
 
-4. Add edge hover handlers after `leaveNode`:
+4. Add edge hover handlers after the `leaveNode` handler:
    ```typescript
    renderer.on("enterEdge", ({ edge }: SigmaEdgeEventPayload) => {
      const attrs = graph.getEdgeAttributes(edge);
@@ -666,18 +690,18 @@ In `admin-ui/src/components/graph/SigmaViewer.tsx`:
    });
    ```
 
-**Step 5: Update GraphExplorer to remove onClose and adjust layout**
+   Note: `SigmaEdgeEventPayload` is already imported (line 5). The `SigmaStageEventPayload` import is still needed for the `moveBody` drag handler (line 148).
 
-In `admin-ui/src/pages/GraphExplorer.tsx`:
+**Step 5: Update GraphExplorer to remove onClose**
 
-1. Change the `DetailDrawer` invocation on line 230 from:
-   ```tsx
-   <DetailDrawer data={selected} onClose={() => setSelected(null)} />
-   ```
-   to:
-   ```tsx
-   <DetailDrawer data={selected} />
-   ```
+In `admin-ui/src/pages/GraphExplorer.tsx`, change line 230 from:
+```tsx
+<DetailDrawer data={selected} onClose={() => setSelected(null)} />
+```
+to:
+```tsx
+<DetailDrawer data={selected} />
+```
 
 **Step 6: Run tests to verify they pass**
 
@@ -698,15 +722,11 @@ git commit -m "feat(admin-ui): convert DetailDrawer to fixed hover panel (TASK-0
 
 ### Task 5: TASK-008 — Legend click filters by entity class
 
-**Design decision:** Clicking an entity class tag in the legend should fire a Cypher query that returns only nodes of that class plus their relationships. The query pattern is:
-```
-MATCH (n:{class})-[r]-(m) RETURN n, r, m
-```
-This uses the existing `handleCypherQuery` function in `GraphExplorer`.
+**Design decision:** Clicking an entity class tag in the legend fires a Cypher query that returns nodes of that class plus their relationships. The query pattern `MATCH (n:{class})-[r]-(m) RETURN n, r, m` uses the existing `handleCypherQuery` function in `GraphExplorer`. This is consistent with how the codebase already builds Cypher strings (see `handleExpandNode` which also uses template literals for Cypher).
 
 **Files:**
 - Modify: `admin-ui/src/pages/GraphExplorer.tsx` (add onClick to legend tags)
-- Test: `admin-ui/src/__tests__/GraphExplorer-legend.test.tsx`
+- Create: `admin-ui/src/__tests__/GraphExplorer-legend.test.tsx`
 
 **Step 1: Write the failing tests**
 
@@ -795,9 +815,9 @@ Expected: FAIL — cypherQuery not called on tag click
 
 **Step 3: Add onClick to legend tags**
 
-In `admin-ui/src/pages/GraphExplorer.tsx`, modify the entity class tag rendering (around line 167). Add a `handleLegendClick` callback and make the tags clickable:
+In `admin-ui/src/pages/GraphExplorer.tsx`:
 
-1. Add a `handleLegendClick` callback after `handleCypherQuery` (around line 88 — it must appear after `handleCypherQuery` since it references it in its body and dependency array):
+1. Add a `handleLegendClick` callback after `handleCypherQuery` (after line 88, since it depends on `handleCypherQuery`):
    ```typescript
    const handleLegendClick = useCallback(
      (entityClass: string) => {
@@ -807,7 +827,7 @@ In `admin-ui/src/pages/GraphExplorer.tsx`, modify the entity class tag rendering
    );
    ```
 
-2. Modify the Tag in the legend (around line 167) to add onClick and cursor:
+2. Modify the Tag in the legend (around line 167) to add onClick and cursor style:
    ```tsx
    <Tag
      key={cls}
@@ -840,16 +860,13 @@ git commit -m "feat(admin-ui): legend click filters by entity class (TASK-008)"
 
 **Root cause analysis:**
 
-1. **Autocomplete stops working after initial chars:** The `matchBefore` regex `/[\w:.]*/` is correct for matching the current word. The problem is the `validFor` regex `/^[\w:.]*$/` — this is used to decide if the completion list is still valid as the user types. When the user types and the word changes, CodeMirror re-checks `validFor`. The issue is that the autocomplete completion function only triggers when `word.from !== word.to || context.explicit` — but at the start of a line or after whitespace, the match might be empty. The real fix: change `matchBefore` to use `/[\w:.]+/` (require at least one char) but also add `activateOnTyping: true` to the autocomplete config so it triggers on every keystroke. Additionally, change the `matchBefore` to `/\S*/` (any non-whitespace) to also match when user starts typing after `(n:` etc. Actually, looking more carefully: the issue is that after the user selects a completion and continues typing, the `validFor` pattern might not match the new context. The safest fix is:
-   - Change `matchBefore` to `/[\w:.]*$/` so it always matches (even empty strings at word boundaries)
-   - Remove the early-exit check `if (!word || (word.from === word.to && !context.explicit)) return null;` — instead check only `if (!word) return null;` and always return completions, letting `validFor` filter
-   - Set `activateOnTyping: true` in the `autocompletion()` config
+1. **Autocomplete stops after initial characters.** The current `cypherCompletion` function (line 30) has an early-exit guard: `if (!word || (word.from === word.to && !context.explicit)) return null`. This guard suppresses completions when the matched word is empty (cursor at a word boundary). Combined with the default CodeMirror behavior that only activates autocomplete on explicit invocation (Ctrl+Space), this means completions only appear once (on the first explicit trigger) and vanish as the user continues typing. **Fix:** Remove the `word.from === word.to` guard so completions are always returned, and add `activateOnTyping: true` to the `autocompletion()` config so completions trigger automatically on each keystroke.
 
-2. **No line wrapping:** Add `EditorView.lineWrapping` to the extensions array. This is a built-in CodeMirror extension.
+2. **No line wrapping.** The editor does not include `EditorView.lineWrapping` in its extensions array, so long lines overflow with a horizontal scrollbar. **Fix:** Add `EditorView.lineWrapping` to the extensions.
 
 **Files:**
 - Modify: `admin-ui/src/components/query/CypherEditor.tsx` (fix autocomplete, add wrapping)
-- Test: `admin-ui/src/__tests__/CypherEditor.test.tsx`
+- Create: `admin-ui/src/__tests__/CypherEditor.test.tsx`
 
 **Step 1: Write the failing tests**
 
@@ -879,7 +896,7 @@ describe("CypherEditor", () => {
 });
 ```
 
-> **Note on autocomplete testing:** The autocomplete behavior change (`activateOnTyping: true` and removing the empty-match early exit) cannot be meaningfully tested in jsdom because CodeMirror's autocomplete popup requires real DOM measurement and focus management. The fix is verified by the code change itself (removing the guard that suppressed completions). Manual verification in the browser is recommended for the autocomplete behavior.
+> **Note on autocomplete testing:** The autocomplete behavior (`activateOnTyping` and removing the empty-match guard) cannot be meaningfully tested in jsdom because CodeMirror's autocomplete popup requires real DOM measurement and focus management. The fix is verified by the code change itself. Manual verification in the browser is recommended for autocomplete behavior.
 
 **Step 2: Run tests to verify they fail**
 
@@ -888,26 +905,27 @@ Expected: FAIL — `.cm-lineWrapping` not found (line wrapping not yet enabled)
 
 **Step 3: Fix the CypherEditor**
 
-In `admin-ui/src/components/query/CypherEditor.tsx`:
+In `admin-ui/src/components/query/CypherEditor.tsx`, make three changes:
 
-1. Add `EditorView.lineWrapping` to the extensions array (after `EditorView.theme(...)`, around line 56):
-   ```typescript
-   EditorView.lineWrapping,
-   ```
+1. Fix the `cypherCompletion` function (lines 28-36). Remove the `(word.from === word.to && !context.explicit)` guard:
 
-2. Change the autocomplete config (line 46) from:
-   ```typescript
-   autocompletion({ override: [cypherCompletion] }),
-   ```
-   to:
-   ```typescript
-   autocompletion({ override: [cypherCompletion], activateOnTyping: true }),
-   ```
-
-3. Fix the `cypherCompletion` function (lines 28-35). Change the `matchBefore` regex and remove the premature return:
+   Before:
    ```typescript
    const cypherCompletion = (context: CompletionContext) => {
-     const word = context.matchBefore(/[\w:.]*$/);
+     const word = context.matchBefore(/[\w:.]*/);
+     if (!word || (word.from === word.to && !context.explicit)) return null;
+     return {
+       from: word.from,
+       options: completions,
+       validFor: /^[\w:.]*$/,
+     };
+   };
+   ```
+
+   After:
+   ```typescript
+   const cypherCompletion = (context: CompletionContext) => {
+     const word = context.matchBefore(/[\w:.]*/);
      if (!word) return null;
      return {
        from: word.from,
@@ -917,7 +935,15 @@ In `admin-ui/src/components/query/CypherEditor.tsx`:
    };
    ```
 
-   The key change: removing `(word.from === word.to && !context.explicit)` — with `activateOnTyping: true`, completions should always be offered even for empty matches (the user just started typing).
+2. Add `activateOnTyping: true` to the autocomplete config (line 46):
+
+   Before: `autocompletion({ override: [cypherCompletion] }),`
+   After: `autocompletion({ override: [cypherCompletion], activateOnTyping: true }),`
+
+3. Add `EditorView.lineWrapping` to the extensions array (after the `EditorView.theme(...)` block, around line 56):
+   ```typescript
+   EditorView.lineWrapping,
+   ```
 
 **Step 4: Run tests to verify they pass**
 
@@ -974,20 +1000,20 @@ git commit -m "chore(admin-ui): fix lint and type issues"
 | `admin-ui/src/components/layout/AppLayout.tsx` | Modify | Add "Create Graph" to admin nav |
 | `admin-ui/src/components/graph/DetailDrawer.tsx` | Modify | Replace Drawer with fixed panel, remove `onClose` prop |
 | `admin-ui/src/components/graph/SigmaViewer.tsx` | Modify | Hover triggers onSelect, remove click handlers |
-| `admin-ui/src/pages/GraphExplorer.tsx` | Modify | Add legend click → Cypher filter, remove `onClose` from DetailDrawer |
-| `admin-ui/src/components/query/CypherEditor.tsx` | Modify | Fix autocomplete regex, add `activateOnTyping`, add `lineWrapping` |
-| `admin-ui/src/__tests__/api-client.test.ts` | Modify | Add createGraph/deleteGraph tests |
+| `admin-ui/src/pages/GraphExplorer.tsx` | Modify | Add legend click Cypher filter, remove `onClose` from DetailDrawer |
+| `admin-ui/src/components/query/CypherEditor.tsx` | Modify | Fix autocomplete guard, add `activateOnTyping`, add `lineWrapping` |
+| `admin-ui/src/__tests__/api-client.test.ts` | Create | createGraph/deleteGraph API call tests |
 | `admin-ui/src/__tests__/CreateGraphPage.test.tsx` | Create | CreateGraphPage component tests |
-| `admin-ui/src/__tests__/AppLayout-admin.test.tsx` | Modify | Add Create Graph nav tests |
-| `admin-ui/src/__tests__/DetailDrawer.test.tsx` | Create | Fixed panel tests |
+| `admin-ui/src/__tests__/AppLayout-admin.test.tsx` | Create | Create Graph nav visibility tests |
+| `admin-ui/src/__tests__/DetailDrawer.test.tsx` | Create | Fixed panel rendering tests |
 | `admin-ui/src/__tests__/GraphExplorer-legend.test.tsx` | Create | Legend click filter tests |
-| `admin-ui/src/__tests__/CypherEditor.test.tsx` | Create | Line wrapping + editor rendering tests |
+| `admin-ui/src/__tests__/CypherEditor.test.tsx` | Create | Line wrapping and editor rendering tests |
 
 ## Test count: ~20 tests (medium fidelity as agreed)
 - Task 1: 2 tests (createGraph, deleteGraph API calls)
 - Task 2: 5 tests (form rendering, submit, success, error, button presence)
 - Task 3: 2 tests (nav visibility for master/non-master)
 - Task 4: 5 tests (fixed panel rendering, node info, properties, edge info, empty state)
-- Task 5: 2 tests (click Person, click Organization → Cypher query)
+- Task 5: 2 tests (click Person, click Organization Cypher query)
 - Task 6: 2 tests (line wrapping class present, editor renders)
 - Task 7: Full suite verification (no new test files)
