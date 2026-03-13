@@ -797,7 +797,7 @@ Expected: FAIL — cypherQuery not called on tag click
 
 In `admin-ui/src/pages/GraphExplorer.tsx`, modify the entity class tag rendering (around line 167). Add a `handleLegendClick` callback and make the tags clickable:
 
-1. Add a `handleLegendClick` callback after `handleClearHistory` (around line 37):
+1. Add a `handleLegendClick` callback after `handleCypherQuery` (around line 88 — it must appear after `handleCypherQuery` since it references it in its body and dependency array):
    ```typescript
    const handleLegendClick = useCallback(
      (entityClass: string) => {
@@ -878,6 +878,8 @@ describe("CypherEditor", () => {
   });
 });
 ```
+
+> **Note on autocomplete testing:** The autocomplete behavior change (`activateOnTyping: true` and removing the empty-match early exit) cannot be meaningfully tested in jsdom because CodeMirror's autocomplete popup requires real DOM measurement and focus management. The fix is verified by the code change itself (removing the guard that suppressed completions). Manual verification in the browser is recommended for the autocomplete behavior.
 
 **Step 2: Run tests to verify they fail**
 
