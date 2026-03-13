@@ -63,3 +63,121 @@ describe("ApiClient", () => {
     );
   });
 });
+
+describe("ApiClient admin methods", () => {
+  let client: ApiClient;
+
+  beforeEach(() => {
+    client = new ApiClient("master-secret", "master_key");
+    vi.restoreAllMocks();
+  });
+
+  it("listApiKeys calls GET /api-keys", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify([]), { status: 200 }),
+    );
+    await client.listApiKeys();
+    expect(spy).toHaveBeenCalledWith(
+      "/api-keys",
+      expect.objectContaining({ headers: expect.objectContaining({ "X-Master-Key": "master-secret" }) }),
+    );
+  });
+
+  it("createApiKey calls POST /api-keys with name", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ key: "abc", name: "test" }), { status: 201 }),
+    );
+    await client.createApiKey("test");
+    expect(spy).toHaveBeenCalledWith(
+      "/api-keys",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ name: "test" }),
+      }),
+    );
+  });
+
+  it("revokeApiKey calls DELETE /api-keys/{key}", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(null, { status: 204 }),
+    );
+    await client.revokeApiKey("abc123");
+    expect(spy).toHaveBeenCalledWith(
+      "/api-keys/abc123",
+      expect.objectContaining({ method: "DELETE" }),
+    );
+  });
+
+  it("listRoleBindings calls GET /role-bindings", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify([]), { status: 200 }),
+    );
+    await client.listRoleBindings();
+    expect(spy).toHaveBeenCalledWith(
+      "/role-bindings",
+      expect.objectContaining({ headers: expect.objectContaining({ "X-Master-Key": "master-secret" }) }),
+    );
+  });
+
+  it("listRoleBindings passes filter params", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify([]), { status: 200 }),
+    );
+    await client.listRoleBindings({ api_key: "k1", graph_id: "g1" });
+    expect(spy).toHaveBeenCalledWith(
+      "/role-bindings?api_key=k1&graph_id=g1",
+      expect.objectContaining({ headers: expect.objectContaining({ "X-Master-Key": "master-secret" }) }),
+    );
+  });
+
+  it("createRoleBinding calls POST /role-bindings", async () => {
+    const body = { api_key: "k1", graph_id: "g1", role: "reader" as const };
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ id: "rb1", ...body }), { status: 201 }),
+    );
+    await client.createRoleBinding(body);
+    expect(spy).toHaveBeenCalledWith(
+      "/role-bindings",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    );
+  });
+
+  it("deleteRoleBinding calls DELETE /role-bindings/{id}", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(null, { status: 204 }),
+    );
+    await client.deleteRoleBinding("rb1");
+    expect(spy).toHaveBeenCalledWith(
+      "/role-bindings/rb1",
+      expect.objectContaining({ method: "DELETE" }),
+    );
+  });
+
+  it("getOntology calls GET /graphs/{id}/ontology", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ yaml_content: "nodes: []", updated_at: "2026-01-01" }), { status: 200 }),
+    );
+    await client.getOntology("g1");
+    expect(spy).toHaveBeenCalledWith(
+      "/graphs/g1/ontology",
+      expect.objectContaining({ headers: expect.objectContaining({ "X-Master-Key": "master-secret" }) }),
+    );
+  });
+
+  it("uploadOntology calls PUT /graphs/{id}/ontology", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ status: "ok" }), { status: 200 }),
+    );
+    await client.uploadOntology("g1", "nodes:\n  - Person");
+    expect(spy).toHaveBeenCalledWith(
+      "/graphs/g1/ontology",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({ yaml_content: "nodes:\n  - Person" }),
+      }),
+    );
+  });
+});

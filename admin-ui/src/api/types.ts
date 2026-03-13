@@ -69,3 +69,28 @@ export interface IngestionJob {
   error: string | null;
   file_name: string | null;
 }
+
+export interface ApiKey {
+  key: string;
+  name: string;
+  created_at: string;
+}
+
+export interface RoleBinding {
+  id: string;
+  api_key: string;
+  graph_id: string;
+  role: "reader" | "writer" | "admin";
+  created_at: string;
+}
+
+export interface CreateRoleBindingRequest {
+  api_key: string;
+  graph_id: string;
+  role: "reader" | "writer" | "admin";
+}
+
+export interface OntologyResponse {
+  yaml_content: string;
+  updated_at: string;
+}

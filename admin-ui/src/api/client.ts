@@ -6,6 +6,10 @@ import type {
   CypherQueryResponse,
   GraphInfo,
   IngestionJob,
+  ApiKey,
+  RoleBinding,
+  CreateRoleBindingRequest,
+  OntologyResponse,
 } from "./types";
 
 export type AuthType = "api_key" | "master_key";
@@ -37,6 +41,9 @@ export class ApiClient {
     if (!resp.ok) {
       const body = await resp.text();
       throw new Error(`${resp.status}: ${body}`);
+    }
+    if (resp.status === 204) {
+      return undefined as T;
     }
     return resp.json();
   }
@@ -80,5 +87,56 @@ export class ApiClient {
       throw new Error(`${resp.status}: ${body}`);
     }
     return resp.json();
+  }
+
+  // --- API Keys ---
+
+  listApiKeys(): Promise<ApiKey[]> {
+    return this.request("/api-keys");
+  }
+
+  createApiKey(name: string): Promise<{ key: string; name: string }> {
+    return this.request("/api-keys", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    });
+  }
+
+  revokeApiKey(key: string): Promise<void> {
+    return this.request(`/api-keys/${key}`, { method: "DELETE" });
+  }
+
+  // --- Role Bindings ---
+
+  listRoleBindings(filters?: { api_key?: string; graph_id?: string }): Promise<RoleBinding[]> {
+    const params = new URLSearchParams();
+    if (filters?.api_key) params.set("api_key", filters.api_key);
+    if (filters?.graph_id) params.set("graph_id", filters.graph_id);
+    const qs = params.toString();
+    return this.request(`/role-bindings${qs ? `?${qs}` : ""}`);
+  }
+
+  createRoleBinding(body: CreateRoleBindingRequest): Promise<RoleBinding> {
+    return this.request("/role-bindings", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  }
+
+  deleteRoleBinding(bindingId: string): Promise<void> {
+    return this.request(`/role-bindings/${bindingId}`, { method: "DELETE" });
+  }
+
+  // --- Ontology ---
+
+  getOntology(graphId: string): Promise<OntologyResponse> {
+    return this.request(`/graphs/${graphId}/ontology`);
+  }
+
+  uploadOntology(graphId: string, yamlContent: string): Promise<{ status: string }> {
+    return this.request(`/graphs/${graphId}/ontology`, {
+      method: "PUT",
+      body: JSON.stringify({ yaml_content: yamlContent }),
+    });
   }
 }

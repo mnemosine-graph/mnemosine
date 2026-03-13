@@ -3,6 +3,7 @@ import { LogoutOutlined } from "@ant-design/icons";
 import { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
+import type { AuthType } from "../../api/client";
 import type { GraphSummary } from "../../api/types";
 
 const { Header, Content } = Layout;
@@ -12,9 +13,10 @@ interface Props {
   selectedGraph: string | null;
   onGraphChange: (graphId: string) => void;
   canWrite: boolean;
+  authType: AuthType;
 }
 
-export default function AppLayout({ children, selectedGraph, onGraphChange, canWrite }: Props) {
+export default function AppLayout({ children, selectedGraph, onGraphChange, canWrite, authType }: Props) {
   const { client, logout } = useAuth();
   const [graphs, setGraphs] = useState<GraphSummary[]>([]);
   const navigate = useNavigate();
@@ -24,14 +26,37 @@ export default function AppLayout({ children, selectedGraph, onGraphChange, canW
     client?.listGraphs().then(setGraphs).catch(console.error);
   }, [client]);
 
-  const currentPage = location.pathname.startsWith("/ingestion") ? "ingestion" : "retrieval";
+  const isMaster = authType === "master_key";
 
-  const navOptions = canWrite
+  // Determine current page from pathname
+  const pathname = location.pathname;
+  let currentPage = "retrieval";
+  if (pathname.startsWith("/ingestion")) currentPage = "ingestion";
+  else if (pathname.startsWith("/ontology")) currentPage = "ontology";
+  else if (pathname.startsWith("/api-keys")) currentPage = "api-keys";
+  else if (pathname.startsWith("/role-bindings")) currentPage = "role-bindings";
+
+  // Graph-scoped nav options
+  const graphNavOptions: { label: React.ReactNode; value: string }[] = [
+    { label: <span data-testid="nav-tab-retrieval">Retrieval</span>, value: "retrieval" },
+  ];
+  if (canWrite) {
+    graphNavOptions.push({ label: <span data-testid="nav-tab-ingestion">Ingestion</span>, value: "ingestion" });
+  }
+  if (isMaster && selectedGraph) {
+    graphNavOptions.push({ label: <span data-testid="nav-tab-ontology">Ontology</span>, value: "ontology" });
+  }
+
+  // Admin nav options (master_key only)
+  const adminNavOptions = isMaster
     ? [
-        { label: <span data-testid="nav-tab-retrieval">Retrieval</span>, value: "retrieval" },
-        { label: <span data-testid="nav-tab-ingestion">Ingestion</span>, value: "ingestion" },
+        { label: <span data-testid="nav-tab-api-keys">API Keys</span>, value: "api-keys" },
+        { label: <span data-testid="nav-tab-role-bindings">Role Bindings</span>, value: "role-bindings" },
       ]
-    : [{ label: <span data-testid="nav-tab-retrieval">Retrieval</span>, value: "retrieval" }];
+    : [];
+
+  const isAdminPage = ["api-keys", "role-bindings"].includes(currentPage);
+  const isGraphPage = !isAdminPage;
 
   return (
     <Layout style={{ minHeight: "100vh" }}>
@@ -47,12 +72,19 @@ export default function AppLayout({ children, selectedGraph, onGraphChange, canW
         />
         {selectedGraph && (
           <Segmented
-            options={navOptions}
-            value={currentPage}
+            options={graphNavOptions}
+            value={isGraphPage ? currentPage : undefined}
             onChange={(val) => navigate(`/${val}`)}
           />
         )}
         <div style={{ flex: 1 }} />
+        {adminNavOptions.length > 0 && (
+          <Segmented
+            options={adminNavOptions}
+            value={isAdminPage ? currentPage : undefined}
+            onChange={(val) => navigate(`/${val}`)}
+          />
+        )}
         <Button icon={<LogoutOutlined />} type="text" style={{ color: "#555" }} onClick={logout}>
           Logout
         </Button>
