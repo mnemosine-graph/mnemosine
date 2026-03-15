@@ -227,7 +227,7 @@ export default function GraphExplorer({ graphId, graphInfo }: Props) {
         </div>
       </div>
 
-      <DetailDrawer data={selected} onClose={() => setSelected(null)} />
+      <DetailDrawer data={selected} />
     </div>
   );
 }

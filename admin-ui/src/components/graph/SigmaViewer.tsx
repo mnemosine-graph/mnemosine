@@ -105,28 +105,21 @@ export default function SigmaViewer({ graph, onSelect, onExpandNode }: Props) {
     // Stop layout after settling
     const settleTimer = setTimeout(() => layout.stop(), SETTLE_TIMEOUT_MS);
 
-    // --- Hover ---
+    // --- Hover to select (sticky pattern: leaveNode does NOT clear onSelect) ---
     renderer.on("enterNode", ({ node }: SigmaNodeEventPayload) => {
       hoveredNodeRef.current = node;
+      const attrs = graph.getNodeAttributes(node);
+      onSelect({ id: node, ...attrs });
       renderer.refresh();
     });
     renderer.on("leaveNode", () => {
       hoveredNodeRef.current = null;
       renderer.refresh();
     });
-
-    // --- Click to select ---
-    renderer.on("clickNode", ({ node }: SigmaNodeEventPayload) => {
-      const attrs = graph.getNodeAttributes(node);
-      onSelect({ id: node, ...attrs });
-    });
-    renderer.on("clickEdge", ({ edge }: SigmaEdgeEventPayload) => {
+    renderer.on("enterEdge", ({ edge }: SigmaEdgeEventPayload) => {
       const attrs = graph.getEdgeAttributes(edge);
       const [source, target] = graph.extremities(edge);
       onSelect({ id: edge, source, target, ...attrs });
-    });
-    renderer.on("clickStage", (_e: SigmaStageEventPayload) => {
-      onSelect(null);
     });
 
     // --- Double-click to expand ---
