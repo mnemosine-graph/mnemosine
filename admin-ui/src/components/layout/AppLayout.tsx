@@ -35,6 +35,7 @@ export default function AppLayout({ children, selectedGraph, onGraphChange, canW
   else if (pathname.startsWith("/ontology")) currentPage = "ontology";
   else if (pathname.startsWith("/api-keys")) currentPage = "api-keys";
   else if (pathname.startsWith("/role-bindings")) currentPage = "role-bindings";
+  else if (pathname.startsWith("/create-graph")) currentPage = "create-graph";
 
   // Graph-scoped nav options
   const graphNavOptions: { label: React.ReactNode; value: string }[] = [
@@ -50,12 +51,13 @@ export default function AppLayout({ children, selectedGraph, onGraphChange, canW
   // Admin nav options (master_key only)
   const adminNavOptions = isMaster
     ? [
+        { label: <span data-testid="nav-tab-create-graph">Create Graph</span>, value: "create-graph" },
         { label: <span data-testid="nav-tab-api-keys">API Keys</span>, value: "api-keys" },
         { label: <span data-testid="nav-tab-role-bindings">Role Bindings</span>, value: "role-bindings" },
       ]
     : [];
 
-  const isAdminPage = ["api-keys", "role-bindings"].includes(currentPage);
+  const isAdminPage = ["api-keys", "role-bindings", "create-graph"].includes(currentPage);
   const isGraphPage = !isAdminPage;
 
   return (

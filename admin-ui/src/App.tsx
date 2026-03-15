@@ -9,6 +9,7 @@ import IngestionPage from "./pages/IngestionPage";
 import OntologyPage from "./pages/OntologyPage";
 import ApiKeysPage from "./pages/ApiKeysPage";
 import RoleBindingsPage from "./pages/RoleBindingsPage";
+import CreateGraphPage from "./pages/CreateGraphPage";
 import type { GraphInfo } from "./api/types";
 
 const ACCENT_COLOR = "#0d5e5e";
@@ -52,6 +53,7 @@ function AppContent() {
           <>
             <Route path="/api-keys" element={<ApiKeysPage />} />
             <Route path="/role-bindings" element={<RoleBindingsPage />} />
+            <Route path="/create-graph" element={<CreateGraphPage />} />
           </>
         )}
 

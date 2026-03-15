@@ -67,4 +67,26 @@ describe("AppLayout admin navigation", () => {
     );
     expect(screen.queryByText(/ontology/i)).not.toBeInTheDocument();
   });
+
+  it("shows Create Graph tab when authType is master_key", () => {
+    render(
+      <MemoryRouter>
+        <AppLayout selectedGraph={null} onGraphChange={vi.fn()} canWrite={false} authType="master_key">
+          <div>content</div>
+        </AppLayout>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/create graph/i)).toBeInTheDocument();
+  });
+
+  it("hides Create Graph tab when authType is api_key", () => {
+    render(
+      <MemoryRouter>
+        <AppLayout selectedGraph={null} onGraphChange={vi.fn()} canWrite={false} authType="api_key">
+          <div>content</div>
+        </AppLayout>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText(/create graph/i)).not.toBeInTheDocument();
+  });
 });
