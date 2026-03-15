@@ -505,9 +505,10 @@ git commit -m "feat(admin-ui): wire CreateGraphPage into routing and navigation"
 **Design decision:** The current `DetailDrawer` is an Ant Design `Drawer` that opens when a node is clicked. The requirements say: hover populates the side panel, single click does nothing, double-click expands. The approach:
 
 1. Replace `Drawer` with a plain fixed `div` panel (always visible on the right side of the graph area, ~300px wide).
-2. In `SigmaViewer`, call `onSelect` from `enterNode`/`leaveNode` (hover) instead of from `clickNode`. Remove `clickNode`, `clickEdge`, and `clickStage` handlers. Add `enterEdge`/`leaveEdge` handlers.
-3. `doubleClickNode` already calls `onExpandNode` — keep that unchanged.
-4. In `GraphExplorer`, remove the `onClose` prop from `DetailDrawer` since the panel is always visible.
+2. In `SigmaViewer`, call `onSelect` from `enterNode` (hover) instead of from `clickNode`. Remove `clickNode`, `clickEdge`, and `clickStage` handlers. Add `enterEdge` handler.
+3. **Sticky hover pattern:** `leaveNode` and `leaveEdge` do NOT call `onSelect(null)`. The panel retains the last-hovered item so it remains readable while the user moves the mouse. The empty state ("Hover over a node...") only appears on initial page load before any hover has occurred. This avoids constant flicker of the detail panel as the mouse moves between graph elements. The `leaveNode` handler still clears `hoveredNodeRef` and refreshes (for the dimming visual effect on the graph canvas), but the `selected` state in `GraphExplorer` persists until a new element is hovered.
+4. `doubleClickNode` already calls `onExpandNode` — keep that unchanged.
+5. In `GraphExplorer`, remove the `onClose` prop from `DetailDrawer` since the panel is always visible.
 
 **Files:**
 - Modify: `admin-ui/src/components/graph/DetailDrawer.tsx` (replace Drawer with fixed div)
@@ -650,30 +651,26 @@ In `admin-ui/src/components/graph/SigmaViewer.tsx`:
    });
    ```
 
-2. Change the `leaveNode` handler (lines 113-116) to clear selection:
+2. Change the `leaveNode` handler (lines 113-116) to clear only the hover ref (for dimming), but NOT clear `onSelect`. This implements the "sticky hover" pattern — the detail panel retains the last-hovered item:
    ```typescript
    renderer.on("leaveNode", () => {
      hoveredNodeRef.current = null;
-     onSelect(null);
      renderer.refresh();
    });
    ```
 
 3. Remove the `clickNode` handler (lines 119-122), the `clickEdge` handler (lines 123-127), and the `clickStage` handler (lines 128-130). All three blocks are deleted entirely.
 
-4. Add edge hover handlers after the `leaveNode` handler:
+4. Add edge hover handler after the `leaveNode` handler. Like node hover, `enterEdge` updates the detail panel but `leaveEdge` does not clear it:
    ```typescript
    renderer.on("enterEdge", ({ edge }: SigmaEdgeEventPayload) => {
      const attrs = graph.getEdgeAttributes(edge);
      const [source, target] = graph.extremities(edge);
      onSelect({ id: edge, source, target, ...attrs });
    });
-   renderer.on("leaveEdge", () => {
-     onSelect(null);
-   });
    ```
 
-   Note: `SigmaEdgeEventPayload` is already imported (line 5). The `SigmaStageEventPayload` import is still needed for the `moveBody` drag handler (line 148).
+   Note: `SigmaEdgeEventPayload` is already imported (line 5). The `SigmaStageEventPayload` import is still needed for the `moveBody` drag handler (line 148). No `leaveEdge` handler is needed since we use sticky hover.
 
 **Step 5: Update GraphExplorer to remove onClose**
 
@@ -705,7 +702,7 @@ git commit -m "feat(admin-ui): convert DetailDrawer to fixed hover panel (TASK-0
 
 ### Task 5: TASK-008 — Legend click filters by entity class
 
-**Design decision:** Clicking an entity class tag in the legend fires a Cypher query that returns nodes of that class plus their relationships. The query pattern `MATCH (n:{class})-[r]-(m) RETURN n, r, m` uses the existing `handleCypherQuery` function in `GraphExplorer`. This is consistent with how the codebase already builds Cypher strings (see `handleExpandNode` which also uses template literals for Cypher).
+**Design decision:** Clicking an entity class tag in the legend fires a Cypher query that returns nodes of that class plus their relationships. The query pattern `` MATCH (n:`{class}`)-[r]-(m) RETURN n, r, m `` uses the existing `handleCypherQuery` function in `GraphExplorer`. This is consistent with how the codebase already builds Cypher strings (see `handleExpandNode` which also uses template literals for Cypher).
 
 **Files:**
 - Modify: `admin-ui/src/pages/GraphExplorer.tsx` (add onClick to legend tags)
@@ -984,7 +981,7 @@ git commit -m "chore(admin-ui): fix lint and type issues"
 | `admin-ui/src/App.tsx` | Modify | Add `/create-graph` route |
 | `admin-ui/src/components/layout/AppLayout.tsx` | Modify | Add "Create Graph" to admin nav |
 | `admin-ui/src/components/graph/DetailDrawer.tsx` | Modify | Replace Drawer with fixed panel, remove `onClose` prop |
-| `admin-ui/src/components/graph/SigmaViewer.tsx` | Modify | Hover triggers onSelect, remove click handlers |
+| `admin-ui/src/components/graph/SigmaViewer.tsx` | Modify | Hover triggers onSelect (sticky pattern), remove click handlers |
 | `admin-ui/src/pages/GraphExplorer.tsx` | Modify | Add legend click Cypher filter, remove `onClose` from DetailDrawer |
 | `admin-ui/src/components/query/CypherEditor.tsx` | Modify | Fix autocomplete guard, add `activateOnTyping`, add `lineWrapping` |
 | `admin-ui/src/__tests__/api-client.test.ts` | Modify | Append createGraph/deleteGraph API call tests to existing file |
