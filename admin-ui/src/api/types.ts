@@ -94,3 +94,24 @@ export interface OntologyResponse {
   yaml_content: string;
   updated_at: string;
 }
+
+export interface LLMProviderConfig {
+  provider: string;
+  base_url: string;
+  model: string;
+  api_key: string;
+}
+
+export interface LLMConfig {
+  extraction: LLMProviderConfig;
+  embedding: LLMProviderConfig;
+}
+
+export interface CreateGraphRequest {
+  name: string;
+  llm_config: LLMConfig;
+}
+
+export interface CreateGraphResponse {
+  graph_id: string;
+}

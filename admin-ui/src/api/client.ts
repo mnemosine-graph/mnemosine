@@ -10,6 +10,8 @@ import type {
   RoleBinding,
   CreateRoleBindingRequest,
   OntologyResponse,
+  CreateGraphRequest,
+  CreateGraphResponse,
 } from "./types";
 
 export type AuthType = "api_key" | "master_key";
@@ -138,5 +140,18 @@ export class ApiClient {
       method: "PUT",
       body: JSON.stringify({ yaml_content: yamlContent }),
     });
+  }
+
+  // --- Graphs ---
+
+  createGraph(body: CreateGraphRequest): Promise<CreateGraphResponse> {
+    return this.request("/graphs", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  }
+
+  deleteGraph(graphId: string): Promise<void> {
+    return this.request(`/graphs/${graphId}`, { method: "DELETE" });
   }
 }

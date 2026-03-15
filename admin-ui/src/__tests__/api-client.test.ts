@@ -181,3 +181,44 @@ describe("ApiClient admin methods", () => {
     );
   });
 });
+
+describe("ApiClient graph methods", () => {
+  let client: ApiClient;
+
+  beforeEach(() => {
+    client = new ApiClient("test-master-key", "master_key");
+    vi.restoreAllMocks();
+  });
+
+  it("createGraph calls POST /graphs with name and llm_config", async () => {
+    const body = {
+      name: "test-graph",
+      llm_config: {
+        extraction: { provider: "openai", base_url: "https://api.openai.com/v1", model: "gpt-4o-mini", api_key: "sk-test" },
+        embedding: { provider: "openai", base_url: "https://api.openai.com/v1", model: "text-embedding-3-small", api_key: "sk-test" },
+      },
+    };
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ graph_id: "g1" }), { status: 201 }),
+    );
+    await client.createGraph(body);
+    expect(spy).toHaveBeenCalledWith(
+      "/graphs",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    );
+  });
+
+  it("deleteGraph calls DELETE /graphs/{id}", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(null, { status: 204 }),
+    );
+    await client.deleteGraph("g1");
+    expect(spy).toHaveBeenCalledWith(
+      "/graphs/g1",
+      expect.objectContaining({ method: "DELETE" }),
+    );
+  });
+});
