@@ -27,7 +27,7 @@ export default function CypherEditor({ schema, onSubmit, loading }: Props) {
 
     const cypherCompletion = (context: CompletionContext) => {
       const word = context.matchBefore(/[\w:.]*/);
-      if (!word || (word.from === word.to && !context.explicit)) return null;
+      if (!word) return null;
       return {
         from: word.from,
         options: completions,
@@ -43,7 +43,7 @@ export default function CypherEditor({ schema, onSubmit, loading }: Props) {
           keymap.of([...defaultKeymap, ...historyKeymap]),
           history(),
           syntaxHighlighting(defaultHighlightStyle),
-          autocompletion({ override: [cypherCompletion] }),
+          autocompletion({ override: [cypherCompletion], activateOnTyping: true }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
               setCypher(update.state.doc.toString());
@@ -54,6 +54,7 @@ export default function CypherEditor({ schema, onSubmit, loading }: Props) {
             ".cm-content": { padding: "8px", minHeight: "80px", fontFamily: "monospace" },
             "&.cm-focused": { outline: "none", borderColor: "#1890ff" },
           }),
+          EditorView.lineWrapping,
         ],
       }),
     });
