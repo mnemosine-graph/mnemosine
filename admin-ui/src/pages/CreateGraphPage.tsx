@@ -74,7 +74,7 @@ export default function CreateGraphPage() {
             <Input placeholder="e.g. medical-kg" />
           </Form.Item>
 
-          <Divider orientation="left">Extraction LLM</Divider>
+          <Divider>Extraction LLM</Divider>
           <Form.Item label="Extraction Provider" name="extraction_provider" rules={[{ required: true }]}>
             <Input placeholder="openai" />
           </Form.Item>
@@ -88,7 +88,7 @@ export default function CreateGraphPage() {
             <Input.Password placeholder="sk-..." />
           </Form.Item>
 
-          <Divider orientation="left">Embedding LLM</Divider>
+          <Divider>Embedding LLM</Divider>
           <Form.Item label="Embedding Provider" name="embedding_provider" rules={[{ required: true }]}>
             <Input placeholder="openai" />
           </Form.Item>
