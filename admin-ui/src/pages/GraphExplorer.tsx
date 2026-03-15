@@ -87,6 +87,13 @@ export default function GraphExplorer({ graphId, graphInfo }: Props) {
     [client, graphId],
   );
 
+  const handleLegendClick = useCallback(
+    (entityClass: string) => {
+      handleCypherQuery(`MATCH (n:\`${entityClass}\`)-[r]-(m) RETURN n, r, m`);
+    },
+    [handleCypherQuery],
+  );
+
   const handleExpandNode = useCallback(
     async (nodeId: string) => {
       if (!client || !graph) return;
@@ -164,7 +171,12 @@ export default function GraphExplorer({ graphId, graphInfo }: Props) {
             </Typography.Text>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
               {graphInfo.entity_classes.map((cls) => (
-                <Tag key={cls} color={classColor(cls)} style={{ margin: 0, fontSize: 11 }}>
+                <Tag
+                  key={cls}
+                  color={classColor(cls)}
+                  style={{ margin: 0, fontSize: 11, cursor: "pointer" }}
+                  onClick={() => handleLegendClick(cls)}
+                >
                   {cls}
                 </Tag>
               ))}
