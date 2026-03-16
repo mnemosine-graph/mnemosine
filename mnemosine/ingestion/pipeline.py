@@ -10,6 +10,7 @@ from mnemosine.config import settings
 from mnemosine.db.age import merge_edge, merge_entity
 from mnemosine.db.postgres import close_pool, execute, fetch_one
 from mnemosine.db.vector import upsert_embedding, vector_search
+from mnemosine.exceptions import OntologyNotFoundError
 from mnemosine.ingestion.chunker import chunk_text
 from mnemosine.ingestion.resolver import resolve_entities
 from mnemosine.llm.client import LLMClient
@@ -54,7 +55,7 @@ async def run_ingestion(
         graph_id,
     )
     if ontology_row is None:
-        raise ValueError(f"No ontology found for graph {graph_id}")
+        raise OntologyNotFoundError(f"No ontology found for graph {graph_id}")
     ontology_yaml: str = str(ontology_row["yaml_content"])
 
     chunks = chunk_text(text)
