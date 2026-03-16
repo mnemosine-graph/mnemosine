@@ -144,6 +144,13 @@ def test_build_search_query_jsonb_cast_in_sql() -> None:
     assert "::text" in sql
 
 
+def test_build_search_query_empty_values_list_skipped() -> None:
+    """A filter key with empty values list must be ignored (no SQL clause)."""
+    sql, params = build_search_query("uuid-1", [0.1], 5, filters={"tenant": []})
+    assert "metadata" not in sql
+    assert len(params) == 3  # same as no filter
+
+
 # ---------------------------------------------------------------------------
 # upsert_embedding
 # ---------------------------------------------------------------------------

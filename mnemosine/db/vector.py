@@ -56,6 +56,8 @@ def build_search_query(
     if filters:
         clauses: list[str] = []
         for key, values in filters.items():
+            if not values:
+                continue
             if not re.fullmatch(r"[a-zA-Z0-9_]+", key):
                 raise ValueError(f"Invalid filter key: {key!r}")
             key_idx = len(params) + 1
@@ -123,6 +125,12 @@ async def upsert_embedding(
         description: Short textual description of the entity.
         embedding: Vector representation of the entity.
         metadata: Optional dict of metadata arrays to associate with this entity.
+
+    Note:
+        The read-modify-write merge has a potential race condition if two workers
+        process the same entity concurrently. This is acceptable for Phase 0 since
+        Celery jobs are typically sequential per graph. A server-side JSONB merge
+        expression would be needed for fully concurrent deployments.
     """
     metadata = metadata or {}
 
