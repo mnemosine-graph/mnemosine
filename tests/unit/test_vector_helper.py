@@ -96,7 +96,9 @@ def test_build_search_query_no_filter_unchanged() -> None:
 def test_build_search_query_single_value_filter() -> None:
     """Single filter key+value adds one AND clause with bound params."""
     sql, params = build_search_query(
-        "uuid-1", [0.1], 5,
+        "uuid-1",
+        [0.1],
+        5,
         filters={"tenant": ["acme"]},
     )
     assert "metadata" in sql
@@ -111,7 +113,9 @@ def test_build_search_query_single_value_filter() -> None:
 def test_build_search_query_multi_value_or_filter() -> None:
     """Multiple values for same key produce OR clauses."""
     sql, params = build_search_query(
-        "uuid-1", [0.1], 5,
+        "uuid-1",
+        [0.1],
+        5,
         filters={"tenant": ["acme", "globex"]},
     )
     assert sql.count("@>") == 2
@@ -123,7 +127,9 @@ def test_build_search_query_multi_value_or_filter() -> None:
 def test_build_search_query_multi_key_and_filter() -> None:
     """Multiple filter keys produce AND clauses."""
     sql, params = build_search_query(
-        "uuid-1", [0.1], 5,
+        "uuid-1",
+        [0.1],
+        5,
         filters={"tenant": ["acme"], "source": ["doc-1"]},
     )
     assert sql.count("AND") >= 2  # graph_id AND + at least one filter AND
@@ -138,10 +144,10 @@ def test_build_search_query_invalid_key_raises() -> None:
 
 
 def test_build_search_query_jsonb_cast_in_sql() -> None:
-    """Values must be cast to jsonb in SQL, keys cast to text."""
+    """Values must be cast to jsonb in SQL."""
     sql, _ = build_search_query("uuid-1", [0.1], 5, filters={"tenant": ["acme"]})
     assert "::jsonb" in sql
-    assert "::text" in sql
+    assert "::text" not in sql
 
 
 def test_build_search_query_empty_values_list_skipped() -> None:
@@ -165,6 +171,7 @@ async def test_upsert_embedding_merges_metadata_with_existing() -> None:
         patch("mnemosine.db.vector.execute", new_callable=AsyncMock) as mock_exec,
     ):
         from mnemosine.db.vector import upsert_embedding
+
         await upsert_embedding(
             graph_id="g1",
             entity_id="e1",
@@ -188,6 +195,7 @@ async def test_upsert_embedding_empty_metadata_on_new_entity() -> None:
         patch("mnemosine.db.vector.execute", new_callable=AsyncMock) as mock_exec,
     ):
         from mnemosine.db.vector import upsert_embedding
+
         await upsert_embedding(
             graph_id="g1",
             entity_id="e1",
@@ -210,5 +218,6 @@ async def test_upsert_embedding_backward_compatible_no_metadata_param() -> None:
         patch("mnemosine.db.vector.execute", new_callable=AsyncMock),
     ):
         from mnemosine.db.vector import upsert_embedding
+
         # Must not raise
         await upsert_embedding("g1", "e1", "Mario", "Person", "desc", [0.1])

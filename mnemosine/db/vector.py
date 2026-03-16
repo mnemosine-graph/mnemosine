@@ -21,10 +21,7 @@ def _merge_metadata(
         preserving insertion order.
     """
     all_keys = old.keys() | new.keys()
-    return {
-        k: list(dict.fromkeys(old.get(k, []) + new.get(k, [])))
-        for k in all_keys
-    }
+    return {k: list(dict.fromkeys(old.get(k, []) + new.get(k, []))) for k in all_keys}
 
 
 def build_search_query(
@@ -66,7 +63,7 @@ def build_search_query(
             for value in values:
                 val_idx = len(params) + 1
                 params.append(json.dumps([value]))
-                or_parts.append(f"metadata->${key_idx}::text @> ${val_idx}::jsonb")
+                or_parts.append(f"metadata->${key_idx} @> ${val_idx}::jsonb")
             clauses.append("(" + " OR ".join(or_parts) + ")")
         filter_sql = "\n        AND " + "\n        AND ".join(clauses)
 
@@ -134,6 +131,8 @@ async def upsert_embedding(
     """
     metadata = metadata or {}
 
+    # TODO(Phase-1): Race condition — two concurrent jobs ingesting the same entity
+    # will both read the same existing_meta and one will overwrite the other's merge.
     existing_row = await fetch_one(
         "SELECT metadata FROM mnemosine_mgmt.node_embeddings WHERE graph_id=$1 AND entity_id=$2",
         graph_id,

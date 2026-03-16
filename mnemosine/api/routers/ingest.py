@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import uuid
 
 import structlog
@@ -45,6 +46,14 @@ def _parse_and_normalize_metadata(raw: str) -> dict[str, list[str]]:
 
     normalized: dict[str, list[str]] = {}
     for key, value in parsed.items():
+        if not re.fullmatch(r"[a-zA-Z0-9_]+", key):
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"metadata key '{key}' contains invalid characters"
+                    " (only alphanumeric and underscore allowed)"
+                ),
+            )
         if key in RESERVED_METADATA_KEYS:
             raise HTTPException(status_code=422, detail=f"metadata key '{key}' is reserved")
         if isinstance(value, str):
@@ -108,9 +117,7 @@ async def ingest(
     try:
         text = content.decode("utf-8")
     except UnicodeDecodeError:
-        raise HTTPException(
-            status_code=422, detail="File is not valid UTF-8 text"
-        ) from None
+        raise HTTPException(status_code=422, detail="File is not valid UTF-8 text") from None
 
     # Validate and normalize metadata before any DB writes.
     normalized_metadata = _parse_and_normalize_metadata(metadata)

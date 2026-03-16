@@ -233,6 +233,18 @@ def test_ingest_rejects_invalid_metadata_value_type(mock_perm: AsyncMock) -> Non
 
 
 @patch("mnemosine.api.deps.check_permission", new_callable=AsyncMock)
+def test_ingest_rejects_invalid_metadata_key_chars(mock_perm: AsyncMock) -> None:
+    resp = client.post(
+        f"/graphs/{GRAPH_ID}/ingest",
+        data={"metadata": '{"bad-key!": "v"}'},
+        files={"file": ("notes.txt", b"Hello world", "text/plain")},
+        headers=HEADERS,
+    )
+    assert resp.status_code == 422
+    assert "invalid characters" in resp.json()["detail"]
+
+
+@patch("mnemosine.api.deps.check_permission", new_callable=AsyncMock)
 def test_ingest_rejects_reserved_metadata_key(mock_perm: AsyncMock) -> None:
     for reserved_key in ("id", "name", "_description"):
         resp = client.post(
