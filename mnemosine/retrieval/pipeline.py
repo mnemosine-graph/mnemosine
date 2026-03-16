@@ -7,7 +7,7 @@ from mnemosine.db.age import fetch_nodes_by_ids, parse_agtype_vertex
 from mnemosine.llm.client import LLMClient
 from mnemosine.models.graph import LLMConfig
 from mnemosine.models.query import QueryRequest, QueryResponse
-from mnemosine.retrieval.formatters.base import Subgraph
+from mnemosine.retrieval.formatters.base import Subgraph, SubgraphEntity
 from mnemosine.retrieval.formatters.registry import formatter_registry
 from mnemosine.retrieval.seeder import get_seed_entities
 from mnemosine.retrieval.strategies.base import RetrievalStrategy
@@ -16,6 +16,52 @@ from mnemosine.retrieval.strategies.khop import KHopStrategy
 from mnemosine.retrieval.strategies.pcst import PCSTStrategy
 
 logger = structlog.get_logger()
+
+
+def _normalize_filters(
+    filters: dict[str, str | list[str]],
+) -> dict[str, list[str]]:
+    """Normalize filter values to lists of strings.
+
+    Args:
+        filters: Dict from QueryOptions where values may be str or list[str].
+
+    Returns:
+        Dict with all values as list[str].
+    """
+    return {k: [v] if isinstance(v, str) else list(v) for k, v in filters.items()}
+
+
+def _apply_filters(subgraph: Subgraph, filters: dict[str, list[str]]) -> None:
+    """Remove entities and relations that don't match the filters (in-place).
+
+    Semantics: OR between values for each key, AND between keys.
+    An entity with a missing key always fails the filter.
+    Relations referencing removed entities are also removed.
+
+    Args:
+        subgraph: Subgraph to filter in place.
+        filters: Normalized filters (all values are list[str]).
+    """
+    if not filters:
+        return
+
+    def passes(entity: SubgraphEntity) -> bool:
+        for key, values in filters.items():
+            prop_val = entity.properties.get(key)
+            if prop_val is None:
+                return False
+            stored = prop_val if isinstance(prop_val, list) else [prop_val]
+            if not any(v in stored for v in values):
+                return False
+        return True
+
+    kept_ids = {e.id for e in subgraph.entities if passes(e)}
+    subgraph.entities[:] = [e for e in subgraph.entities if e.id in kept_ids]
+    subgraph.relations[:] = [
+        r for r in subgraph.relations
+        if r.from_id in kept_ids and r.to_id in kept_ids
+    ]
 
 
 async def _enrich_incomplete_entities(graph_id: str, subgraph: Subgraph) -> None:
@@ -74,7 +120,8 @@ async def run_retrieval(
 ) -> QueryResponse:
     """Execute the full retrieval pipeline for a query.
 
-    Steps: embed query → seed entities → strategy → format → (optionally) generate answer.
+    Steps: embed query → seed entities (with optional filter) → strategy →
+    enrich → post-filter → format → (optionally) generate answer.
 
     Args:
         graph_id: UUID string of the knowledge graph.
@@ -88,7 +135,14 @@ async def run_retrieval(
     client = LLMClient(llm_config)
 
     query_embedding = await client.embed(request.query)
-    seeds = await get_seed_entities(graph_id, query_embedding, top_k=request.options.top_k)
+
+    normalized_filters = _normalize_filters(request.options.filters)
+    seeds = await get_seed_entities(
+        graph_id,
+        query_embedding,
+        top_k=request.options.top_k,
+        filters=normalized_filters or None,
+    )
 
     strategy_cls = _get_strategy(request.strategy)
     strategy = strategy_cls()
@@ -100,6 +154,7 @@ async def run_retrieval(
         top_k=request.options.top_k,
     )
     await _enrich_incomplete_entities(graph_id, subgraph)
+    _apply_filters(subgraph, normalized_filters)
 
     formatted = formatter_registry.format(request.output_format, subgraph)
 
