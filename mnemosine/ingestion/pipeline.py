@@ -29,6 +29,7 @@ async def run_ingestion(
     graph_id: str,
     text: str,
     llm_config_dict: dict[str, object],
+    metadata: dict[str, list[str]] | None = None,
 ) -> dict[str, int]:
     """Run the full ingestion pipeline for a piece of text.
 
@@ -39,6 +40,8 @@ async def run_ingestion(
         graph_id: UUID string of the target knowledge graph.
         text: Raw text content to ingest.
         llm_config_dict: LLMConfig serialised as a dict.
+        metadata: Optional metadata to attach to all extracted entities.
+            Values must already be normalized to list[str].
 
     Returns:
         Dict with 'entities_created' and 'relations_created' counts.
@@ -95,6 +98,7 @@ async def run_ingestion(
                 "name": entity.name,
                 "_description": entity.description,
                 **entity.properties,
+                **(metadata or {}),
             }
             await merge_entity(graph_id, entity.id, entity.class_, props)
             total_entities += 1
@@ -106,6 +110,7 @@ async def run_ingestion(
                     entity.class_,
                     entity.description,
                     embeddings[entity.id],
+                    metadata=metadata or {},
                 )
 
         for relation in resolved_output.relations:
@@ -122,6 +127,7 @@ def ingest_task(
     text: str,
     llm_config_dict: dict[str, object],
     job_id: str,
+    metadata: dict[str, list[str]] | None = None,
 ) -> None:
     """Celery task: run ingestion and update job status in the DB."""
 
@@ -132,7 +138,7 @@ def ingest_task(
                 job_id,
             )
             try:
-                result = await run_ingestion(graph_id, text, llm_config_dict)
+                result = await run_ingestion(graph_id, text, llm_config_dict, metadata)
                 await execute(
                     """UPDATE mnemosine_mgmt.ingestion_jobs
                        SET status='completed', completed_at=now(), result=$1

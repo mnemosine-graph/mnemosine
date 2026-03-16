@@ -195,3 +195,169 @@ def test_ingest_task_closes_pool_after_failure() -> None:
         ingest_task.run("graph-id", "text", _LLM_CONFIG_DICT, "job-id")
 
     mock_close.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_run_ingestion_merges_metadata_into_entity_props() -> None:
+    """metadata dict must appear in props passed to merge_entity."""
+    from mnemosine.models.extraction import ExtractionEntity, ExtractionOutput
+
+    with (
+        patch(
+            "mnemosine.ingestion.pipeline.fetch_one",
+            new_callable=AsyncMock,
+            return_value={"yaml_content": _ONTOLOGY_YAML},
+        ),
+        patch(
+            "mnemosine.ingestion.pipeline.vector_search",
+            new_callable=AsyncMock,
+            return_value=[],
+        ),
+        patch("mnemosine.ingestion.pipeline.LLMClient") as mock_llm_cls,
+        patch("mnemosine.ingestion.pipeline.merge_entity", new_callable=AsyncMock) as mock_merge,
+        patch("mnemosine.ingestion.pipeline.merge_edge", new_callable=AsyncMock),
+        patch("mnemosine.ingestion.pipeline.upsert_embedding", new_callable=AsyncMock),
+        patch("mnemosine.ingestion.pipeline.execute", new_callable=AsyncMock),
+    ):
+        mock_llm = AsyncMock()
+        mock_llm.extract.return_value = ExtractionOutput(
+            entities=[
+                ExtractionEntity(
+                    id="person_mario",
+                    name="Mario",
+                    class_="Person",
+                    text_span="Mario",
+                    description="desc",
+                    properties={"age": 30},
+                )
+            ],
+            relations=[],
+        )
+        mock_llm.embed.return_value = [0.1] * 1536
+        mock_llm_cls.return_value = mock_llm
+
+        await run_ingestion(
+            graph_id="test-uuid",
+            text="Mario è una persona.",
+            llm_config_dict=_LLM_CONFIG_DICT,
+            metadata={"tenant": ["acme"]},
+        )
+
+    call_args = mock_merge.call_args
+    props = call_args.kwargs.get("properties") or call_args[0][3]
+    assert props.get("tenant") == ["acme"]
+
+
+@pytest.mark.asyncio
+async def test_run_ingestion_metadata_wins_over_llm_props() -> None:
+    """metadata key overrides extracted property of same name."""
+    from mnemosine.models.extraction import ExtractionEntity, ExtractionOutput
+
+    with (
+        patch(
+            "mnemosine.ingestion.pipeline.fetch_one",
+            new_callable=AsyncMock,
+            return_value={"yaml_content": _ONTOLOGY_YAML},
+        ),
+        patch(
+            "mnemosine.ingestion.pipeline.vector_search",
+            new_callable=AsyncMock,
+            return_value=[],
+        ),
+        patch("mnemosine.ingestion.pipeline.LLMClient") as mock_llm_cls,
+        patch("mnemosine.ingestion.pipeline.merge_entity", new_callable=AsyncMock) as mock_merge,
+        patch("mnemosine.ingestion.pipeline.merge_edge", new_callable=AsyncMock),
+        patch("mnemosine.ingestion.pipeline.upsert_embedding", new_callable=AsyncMock),
+        patch("mnemosine.ingestion.pipeline.execute", new_callable=AsyncMock),
+    ):
+        mock_llm = AsyncMock()
+        mock_llm.extract.return_value = ExtractionOutput(
+            entities=[
+                ExtractionEntity(
+                    id="e1",
+                    name="X",
+                    class_="Person",
+                    text_span="X",
+                    description="desc",
+                    properties={"source": ["llm-extracted"]},
+                )
+            ],
+            relations=[],
+        )
+        mock_llm.embed.return_value = [0.1] * 1536
+        mock_llm_cls.return_value = mock_llm
+
+        await run_ingestion(
+            graph_id="test-uuid",
+            text="X è qualcosa.",
+            llm_config_dict=_LLM_CONFIG_DICT,
+            metadata={"source": ["metadata-wins"]},
+        )
+
+    call_args = mock_merge.call_args
+    props = call_args.kwargs.get("properties") or call_args[0][3]
+    assert props.get("source") == ["metadata-wins"]
+
+
+@pytest.mark.asyncio
+async def test_run_ingestion_passes_metadata_to_upsert_embedding() -> None:
+    """metadata must be forwarded to upsert_embedding."""
+    from mnemosine.models.extraction import ExtractionEntity, ExtractionOutput
+
+    with (
+        patch(
+            "mnemosine.ingestion.pipeline.fetch_one",
+            new_callable=AsyncMock,
+            return_value={"yaml_content": _ONTOLOGY_YAML},
+        ),
+        patch(
+            "mnemosine.ingestion.pipeline.vector_search",
+            new_callable=AsyncMock,
+            return_value=[],
+        ),
+        patch("mnemosine.ingestion.pipeline.LLMClient") as mock_llm_cls,
+        patch("mnemosine.ingestion.pipeline.merge_entity", new_callable=AsyncMock),
+        patch("mnemosine.ingestion.pipeline.merge_edge", new_callable=AsyncMock),
+        patch(
+            "mnemosine.ingestion.pipeline.upsert_embedding",
+            new_callable=AsyncMock,
+        ) as mock_upsert,
+        patch("mnemosine.ingestion.pipeline.execute", new_callable=AsyncMock),
+    ):
+        mock_llm = AsyncMock()
+        mock_llm.extract.return_value = ExtractionOutput(
+            entities=[
+                ExtractionEntity(
+                    id="e1", name="X", class_="Person",
+                    text_span="X", description="desc", properties={},
+                )
+            ],
+            relations=[],
+        )
+        mock_llm.embed.return_value = [0.1] * 1536
+        mock_llm_cls.return_value = mock_llm
+
+        await run_ingestion(
+            graph_id="test-uuid",
+            text="X.",
+            llm_config_dict=_LLM_CONFIG_DICT,
+            metadata={"tenant": ["acme"]},
+        )
+
+    call_kwargs = mock_upsert.call_args.kwargs
+    assert call_kwargs.get("metadata") == {"tenant": ["acme"]}
+
+
+def test_ingest_task_backward_compatible_no_metadata_arg() -> None:
+    """ingest_task.run() without metadata arg must not raise (backward compat)."""
+    with (
+        patch("mnemosine.ingestion.pipeline.execute", new_callable=AsyncMock),
+        patch(
+            "mnemosine.ingestion.pipeline.run_ingestion",
+            new_callable=AsyncMock,
+            return_value={"entities_created": 0, "relations_created": 0},
+        ),
+        patch("mnemosine.ingestion.pipeline.close_pool", new_callable=AsyncMock),
+    ):
+        # 4 args (no metadata) — must not raise
+        ingest_task.run("graph-id", "text", _LLM_CONFIG_DICT, "job-id")
