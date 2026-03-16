@@ -164,3 +164,108 @@ def test_ingest_rejects_invalid_utf8(mock_perm: AsyncMock) -> None:
     )
     assert resp.status_code == 422
     assert "UTF-8" in resp.json()["detail"]
+
+
+# --- Metadata validation tests ---
+
+
+@patch("mnemosine.api.deps.check_permission", new_callable=AsyncMock)
+@patch("mnemosine.api.routers.ingest.ingest_task")
+@patch("mnemosine.api.routers.ingest.execute", new_callable=AsyncMock)
+@patch(
+    "mnemosine.api.routers.ingest.fetch_one",
+    new_callable=AsyncMock,
+    return_value={"llm_config": {"extraction": {}, "embedding": {}}},
+)
+def test_ingest_passes_metadata_to_task(
+    mock_fetch: AsyncMock,
+    mock_exec: AsyncMock,
+    mock_task: object,
+    mock_perm: AsyncMock,
+) -> None:
+    """metadata dict is normalized and passed as 5th arg to ingest_task.delay."""
+    resp = client.post(
+        f"/graphs/{GRAPH_ID}/ingest",
+        data={"metadata": '{"tenant": "acme"}'},
+        files={"file": ("notes.txt", b"Hello world", "text/plain")},
+        headers=HEADERS,
+    )
+    assert resp.status_code == 202
+    call_args = mock_task.delay.call_args[0]
+    # 5th positional arg is normalized metadata
+    assert call_args[4] == {"tenant": ["acme"]}
+
+
+@patch("mnemosine.api.deps.check_permission", new_callable=AsyncMock)
+def test_ingest_rejects_malformed_metadata_json(mock_perm: AsyncMock) -> None:
+    resp = client.post(
+        f"/graphs/{GRAPH_ID}/ingest",
+        data={"metadata": "not-json"},
+        files={"file": ("notes.txt", b"Hello world", "text/plain")},
+        headers=HEADERS,
+    )
+    assert resp.status_code == 422
+    assert "valid JSON" in resp.json()["detail"]
+
+
+@patch("mnemosine.api.deps.check_permission", new_callable=AsyncMock)
+def test_ingest_rejects_non_dict_metadata(mock_perm: AsyncMock) -> None:
+    resp = client.post(
+        f"/graphs/{GRAPH_ID}/ingest",
+        data={"metadata": "[1, 2, 3]"},
+        files={"file": ("notes.txt", b"Hello world", "text/plain")},
+        headers=HEADERS,
+    )
+    assert resp.status_code == 422
+    assert "JSON object" in resp.json()["detail"]
+
+
+@patch("mnemosine.api.deps.check_permission", new_callable=AsyncMock)
+def test_ingest_rejects_invalid_metadata_value_type(mock_perm: AsyncMock) -> None:
+    resp = client.post(
+        f"/graphs/{GRAPH_ID}/ingest",
+        data={"metadata": '{"tenant": 42}'},
+        files={"file": ("notes.txt", b"Hello world", "text/plain")},
+        headers=HEADERS,
+    )
+    assert resp.status_code == 422
+    assert "strings or arrays of strings" in resp.json()["detail"]
+
+
+@patch("mnemosine.api.deps.check_permission", new_callable=AsyncMock)
+def test_ingest_rejects_reserved_metadata_key(mock_perm: AsyncMock) -> None:
+    for reserved_key in ("id", "name", "_description"):
+        resp = client.post(
+            f"/graphs/{GRAPH_ID}/ingest",
+            data={"metadata": f'{{"{reserved_key}": "v"}}'},
+            files={"file": ("notes.txt", b"Hello world", "text/plain")},
+            headers=HEADERS,
+        )
+        assert resp.status_code == 422, f"Expected 422 for reserved key '{reserved_key}'"
+        assert "reserved" in resp.json()["detail"]
+
+
+@patch("mnemosine.api.deps.check_permission", new_callable=AsyncMock)
+@patch("mnemosine.api.routers.ingest.ingest_task")
+@patch("mnemosine.api.routers.ingest.execute", new_callable=AsyncMock)
+@patch(
+    "mnemosine.api.routers.ingest.fetch_one",
+    new_callable=AsyncMock,
+    return_value={"llm_config": {"extraction": {}, "embedding": {}}},
+)
+def test_ingest_normalizes_array_values(
+    mock_fetch: AsyncMock,
+    mock_exec: AsyncMock,
+    mock_task: object,
+    mock_perm: AsyncMock,
+) -> None:
+    """Both scalar and array metadata values are normalized to list."""
+    resp = client.post(
+        f"/graphs/{GRAPH_ID}/ingest",
+        data={"metadata": '{"tenant": ["acme", "globex"], "source": "doc-1"}'},
+        files={"file": ("notes.txt", b"Hello world", "text/plain")},
+        headers=HEADERS,
+    )
+    assert resp.status_code == 202
+    call_args = mock_task.delay.call_args[0]
+    assert call_args[4] == {"tenant": ["acme", "globex"], "source": ["doc-1"]}
