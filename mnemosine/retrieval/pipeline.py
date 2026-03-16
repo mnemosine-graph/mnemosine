@@ -24,7 +24,7 @@ def _normalize_filters(
     """Normalize filter values to lists of strings.
 
     Args:
-        filters: Dict from QueryOptions where values may be str or list[str].
+        filters: Dict where values may be str or list[str].
 
     Returns:
         Dict with all values as list[str].
@@ -154,6 +154,8 @@ async def run_retrieval(
         top_k=request.options.top_k,
     )
     await _enrich_incomplete_entities(graph_id, subgraph)
+    # Post-filter: the strategy may pull in k-hop neighbours not in vector store,
+    # so we must re-apply the filter on the enriched subgraph.
     _apply_filters(subgraph, normalized_filters)
 
     formatted = formatter_registry.format(request.output_format, subgraph)

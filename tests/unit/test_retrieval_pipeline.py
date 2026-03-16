@@ -157,7 +157,6 @@ async def test_run_retrieval_applies_filter_to_subgraph() -> None:
             new_callable=AsyncMock,
             return_value=[],
         ),
-        patch("litellm.acompletion", new_callable=AsyncMock) as mock_completion,
     ):
         mock_strat = AsyncMock()
         mock_strat.retrieve = AsyncMock(return_value=mock_subgraph)
@@ -167,15 +166,12 @@ async def test_run_retrieval_applies_filter_to_subgraph() -> None:
         mock_llm.embed.return_value = [0.1] * 10
         mock_llm_cls.return_value = mock_llm
 
-        mock_response = MagicMock()
-        mock_response.choices[0].message.content = "risposta"
-        mock_completion.return_value = mock_response
-
         from mnemosine.retrieval.pipeline import run_retrieval
 
         req = QueryRequest(
             query="chi è Mario?",
             strategy="hybrid",
+            generate=False,
             options=QueryOptions(filters={"tenant": "acme"}),
         )
         response = await run_retrieval(
