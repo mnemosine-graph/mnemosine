@@ -9,6 +9,7 @@ class QueryOptions(BaseModel):
     max_hops: int = 2
     top_k: int = 10
     context_budget: int = 4000
+    filters: dict[str, str | list[str]] = Field(default_factory=dict)
 
 
 class QueryRequest(BaseModel):

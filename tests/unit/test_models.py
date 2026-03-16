@@ -6,7 +6,12 @@ import pytest
 
 from mnemosine.models.extraction import ExtractionOutput
 from mnemosine.models.ontology import Ontology
-from mnemosine.models.query import CypherQueryRequest, CypherQueryResponse, QueryRequest
+from mnemosine.models.query import (
+    CypherQueryRequest,
+    CypherQueryResponse,
+    QueryOptions,
+    QueryRequest,
+)
 
 
 def test_ontology_parses_valid_yaml():
@@ -144,3 +149,25 @@ class TestCypherQueryModels:
     def test_response_with_formatted(self) -> None:
         resp = CypherQueryResponse(rows=[{"n": "x"}], columns=["n"], count=1, formatted="n\n---\nx")
         assert resp.formatted is not None
+
+
+def test_query_options_filters_default_empty() -> None:
+    opts = QueryOptions()
+    assert opts.filters == {}
+
+
+def test_query_options_filters_accepts_scalar_string() -> None:
+    opts = QueryOptions(filters={"tenant": "acme"})
+    assert opts.filters == {"tenant": "acme"}
+
+
+def test_query_options_filters_accepts_list() -> None:
+    opts = QueryOptions(filters={"tenant": ["acme", "globex"]})
+    assert opts.filters == {"tenant": ["acme", "globex"]}
+
+
+def test_query_options_filters_rejects_int_value() -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        QueryOptions(filters={"tenant": 42})
