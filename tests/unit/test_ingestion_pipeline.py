@@ -123,7 +123,8 @@ async def test_run_ingestion_embeds_description_not_name() -> None:
         patch("mnemosine.ingestion.pipeline.merge_entity", new_callable=AsyncMock) as mock_merge,
         patch("mnemosine.ingestion.pipeline.merge_edge", new_callable=AsyncMock),
         patch(
-            "mnemosine.ingestion.pipeline.upsert_embedding", new_callable=AsyncMock,
+            "mnemosine.ingestion.pipeline.upsert_embedding",
+            new_callable=AsyncMock,
         ) as mock_upsert,
         patch("mnemosine.ingestion.pipeline.execute", new_callable=AsyncMock),
     ):
@@ -328,8 +329,12 @@ async def test_run_ingestion_passes_metadata_to_upsert_embedding() -> None:
         mock_llm.extract.return_value = ExtractionOutput(
             entities=[
                 ExtractionEntity(
-                    id="e1", name="X", class_="Person",
-                    text_span="X", description="desc", properties={},
+                    id="e1",
+                    name="X",
+                    class_="Person",
+                    text_span="X",
+                    description="desc",
+                    properties={},
                 )
             ],
             relations=[],

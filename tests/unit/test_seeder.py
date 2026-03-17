@@ -43,9 +43,6 @@ async def test_get_seed_entities_passes_filters_to_vector_search() -> None:
         return_value=[],
     ) as mock_vs:
         from mnemosine.retrieval.seeder import get_seed_entities
-        await get_seed_entities(
-            "g1", [0.1], top_k=5, filters={"tenant": ["acme"]}
-        )
-    mock_vs.assert_called_once_with(
-        "g1", [0.1], top_k=5, filters={"tenant": ["acme"]}
-    )
+
+        await get_seed_entities("g1", [0.1], top_k=5, filters={"tenant": ["acme"]})
+    mock_vs.assert_called_once_with("g1", [0.1], top_k=5, filters={"tenant": ["acme"]})

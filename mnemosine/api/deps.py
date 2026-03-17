@@ -106,22 +106,15 @@ async def resolve_role(
         return "master"
 
     if x_api_key is None:
-        raise HTTPException(
-            status_code=401, detail="Provide X-Master-Key or X-Api-Key"
-        )
+        raise HTTPException(status_code=401, detail="Provide X-Master-Key or X-Api-Key")
 
     graph_id = request.path_params.get("graph_id")
     if not graph_id:
-        raise HTTPException(
-            status_code=500, detail="graph_id path parameter missing"
-        )
+        raise HTTPException(status_code=500, detail="graph_id path parameter missing")
 
     # NOTE: require_permission also queries role_bindings via check_permission.
     # This duplication is known and can be consolidated in a future refactor.
-    query = (
-        "SELECT role FROM mnemosine_mgmt.role_bindings"
-        " WHERE api_key = $1 AND graph_id = $2"
-    )
+    query = "SELECT role FROM mnemosine_mgmt.role_bindings WHERE api_key = $1 AND graph_id = $2"
     rows = await fetch_all(query, x_api_key, graph_id)
     if not rows:
         raise HTTPException(status_code=403, detail="Access denied")

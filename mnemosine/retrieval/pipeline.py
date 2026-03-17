@@ -59,8 +59,7 @@ def _apply_filters(subgraph: Subgraph, filters: dict[str, list[str]]) -> None:
     kept_ids = {e.id for e in subgraph.entities if passes(e)}
     subgraph.entities[:] = [e for e in subgraph.entities if e.id in kept_ids]
     subgraph.relations[:] = [
-        r for r in subgraph.relations
-        if r.from_id in kept_ids and r.to_id in kept_ids
+        r for r in subgraph.relations if r.from_id in kept_ids and r.to_id in kept_ids
     ]
 
 

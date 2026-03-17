@@ -49,22 +49,26 @@ async def test_embed_returns_float_list() -> None:
 @pytest.mark.asyncio
 async def test_extract_prompt_requests_description() -> None:
     mock_response = MagicMock()
-    mock_response.choices[0].message.content = json.dumps({
-        "entities": [
-            {
-                "id": "person_mario",
-                "name": "Mario",
-                "class": "Person",
-                "text_span": "Mario è un idraulico.",
-                "description": "Mario is an Italian plumber mentioned in the text.",
-                "properties": {},
-            }
-        ],
-        "relations": [],
-    })
+    mock_response.choices[0].message.content = json.dumps(
+        {
+            "entities": [
+                {
+                    "id": "person_mario",
+                    "name": "Mario",
+                    "class": "Person",
+                    "text_span": "Mario è un idraulico.",
+                    "description": "Mario is an Italian plumber mentioned in the text.",
+                    "properties": {},
+                }
+            ],
+            "relations": [],
+        }
+    )
 
     with patch(
-        "litellm.acompletion", new_callable=AsyncMock, return_value=mock_response,
+        "litellm.acompletion",
+        new_callable=AsyncMock,
+        return_value=mock_response,
     ) as mock_call:
         client = LLMClient(_make_config())
         result = await client.extract(
