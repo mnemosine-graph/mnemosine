@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import uuid
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
@@ -8,6 +9,10 @@ import pytest
 
 from mnemosine.db.stats import get_entity_class_counts, get_job_stats, get_relation_count
 from mnemosine.models.stats import EntityClassCount, GraphStats, RecentJob
+
+GRAPH_ID = "00000000-0000-0000-0000-000000000001"
+HEADERS_API_KEY = {"x-api-key": "test-key"}
+HEADERS_MASTER_KEY = {"x-master-key": "secret"}
 
 
 def test_entity_class_count_model() -> None:
@@ -130,3 +135,115 @@ async def test_get_job_stats_handles_null_result_and_completed_at() -> None:
     assert recent_jobs[0].completed_at is None
     assert recent_jobs[0].entities_created is None
     assert recent_jobs[0].relations_created is None
+
+
+# ---------------------------------------------------------------------------
+# Endpoint tests — GET /graphs/{graph_id}/stats
+# ---------------------------------------------------------------------------
+
+
+def test_graph_stats_endpoint_happy_path() -> None:
+    """GET /graphs/{graph_id}/stats returns 200 with correct GraphStats JSON."""
+    fake_classes = [EntityClassCount(class_name="Person", count=7)]
+    fake_jobs = [
+        RecentJob(
+            id="job-1",
+            file_name="doc.txt",
+            status="completed",
+            created_at="2026-03-17T10:00:00",
+            completed_at="2026-03-17T10:05:00",
+            entities_created=7,
+            relations_created=3,
+        )
+    ]
+
+    with (
+        patch(
+            "mnemosine.api.deps.fetch_all",
+            new_callable=AsyncMock,
+            return_value=[{"role": "reader"}],
+        ),
+        patch(
+            "mnemosine.api.routers.stats.get_entity_class_counts",
+            new_callable=AsyncMock,
+            return_value=fake_classes,
+        ),
+        patch(
+            "mnemosine.api.routers.stats.get_relation_count",
+            new_callable=AsyncMock,
+            return_value=3,
+        ),
+        patch(
+            "mnemosine.api.routers.stats.get_job_stats",
+            new_callable=AsyncMock,
+            return_value=(1, fake_jobs),
+        ),
+        patch.dict(os.environ, {"MASTER_KEY": "secret"}),
+    ):
+        from fastapi.testclient import TestClient
+
+        from mnemosine.api.main import app
+
+        client = TestClient(app)
+        response = client.get(f"/graphs/{GRAPH_ID}/stats", headers=HEADERS_API_KEY)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["entity_count"] == 7
+    assert data["relation_count"] == 3
+    assert data["job_count"] == 1
+    assert len(data["entity_classes"]) == 1
+    assert data["entity_classes"][0]["class_name"] == "Person"
+    assert data["entity_classes"][0]["count"] == 7
+    assert len(data["recent_jobs"]) == 1
+    assert data["recent_jobs"][0]["file_name"] == "doc.txt"
+
+
+def test_graph_stats_endpoint_no_api_key_returns_401() -> None:
+    """GET /graphs/{graph_id}/stats without auth returns 401."""
+    with patch.dict(os.environ, {"MASTER_KEY": "secret"}):
+        from fastapi.testclient import TestClient
+
+        from mnemosine.api.main import app
+
+        client = TestClient(app)
+        response = client.get(f"/graphs/{GRAPH_ID}/stats")
+
+    assert response.status_code == 401
+
+
+@patch("mnemosine.api.deps.settings")
+@patch(
+    "mnemosine.api.routers.stats.get_job_stats",
+    new_callable=AsyncMock,
+    return_value=(0, []),
+)
+@patch(
+    "mnemosine.api.routers.stats.get_relation_count",
+    new_callable=AsyncMock,
+    return_value=0,
+)
+@patch(
+    "mnemosine.api.routers.stats.get_entity_class_counts",
+    new_callable=AsyncMock,
+    return_value=[],
+)
+def test_graph_stats_endpoint_master_key_bypasses_role_bindings(
+    mock_classes: AsyncMock,
+    mock_relations: AsyncMock,
+    mock_jobs: AsyncMock,
+    mock_settings: object,
+) -> None:
+    """GET /graphs/{graph_id}/stats with master key bypasses role binding check."""
+    from fastapi.testclient import TestClient
+
+    from mnemosine.api.main import app
+
+    mock_settings.master_key = "secret"  # type: ignore[attr-defined]
+    response = TestClient(app).get(f"/graphs/{GRAPH_ID}/stats", headers=HEADERS_MASTER_KEY)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["entity_count"] == 0
+    assert data["relation_count"] == 0
+    assert data["job_count"] == 0

@@ -9,7 +9,16 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from mnemosine.api.routers import api_keys, graphs, info, ingest, ontology, query, role_bindings
+from mnemosine.api.routers import (
+    api_keys,
+    graphs,
+    info,
+    ingest,
+    ontology,
+    query,
+    role_bindings,
+    stats,
+)
 from mnemosine.db.postgres import close_pool, get_pool
 
 logger = structlog.get_logger()
@@ -34,6 +43,7 @@ app.include_router(query.router)
 app.include_router(api_keys.router)
 app.include_router(role_bindings.router)
 app.include_router(info.router)
+app.include_router(stats.router)
 
 
 @app.get("/health")
