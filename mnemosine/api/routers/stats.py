@@ -9,11 +9,11 @@ from mnemosine.models.stats import GraphStats
 
 logger = structlog.get_logger()
 
-router = APIRouter(tags=["stats"])
+router = APIRouter(prefix="/graphs", tags=["stats"])
 
 
 @router.get(
-    "/graphs/{graph_id}/stats",
+    "/{graph_id}/stats",
     response_model=GraphStats,
     dependencies=[Depends(require_permission("read"))],
 )

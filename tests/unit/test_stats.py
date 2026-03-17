@@ -6,13 +6,17 @@ from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from fastapi.testclient import TestClient
 
+from mnemosine.api.main import app
 from mnemosine.db.stats import get_entity_class_counts, get_job_stats, get_relation_count
 from mnemosine.models.stats import EntityClassCount, GraphStats, RecentJob
 
 GRAPH_ID = "00000000-0000-0000-0000-000000000001"
 HEADERS_API_KEY = {"x-api-key": "test-key"}
 HEADERS_MASTER_KEY = {"x-master-key": "secret"}
+
+client = TestClient(app)
 
 
 def test_entity_class_count_model() -> None:
@@ -180,11 +184,6 @@ def test_graph_stats_endpoint_happy_path() -> None:
         ),
         patch.dict(os.environ, {"MASTER_KEY": "secret"}),
     ):
-        from fastapi.testclient import TestClient
-
-        from mnemosine.api.main import app
-
-        client = TestClient(app)
         response = client.get(f"/graphs/{GRAPH_ID}/stats", headers=HEADERS_API_KEY)
 
     assert response.status_code == 200
@@ -202,11 +201,6 @@ def test_graph_stats_endpoint_happy_path() -> None:
 def test_graph_stats_endpoint_no_api_key_returns_401() -> None:
     """GET /graphs/{graph_id}/stats without auth returns 401."""
     with patch.dict(os.environ, {"MASTER_KEY": "secret"}):
-        from fastapi.testclient import TestClient
-
-        from mnemosine.api.main import app
-
-        client = TestClient(app)
         response = client.get(f"/graphs/{GRAPH_ID}/stats")
 
     assert response.status_code == 401
@@ -235,12 +229,8 @@ def test_graph_stats_endpoint_master_key_bypasses_role_bindings(
     mock_settings: object,
 ) -> None:
     """GET /graphs/{graph_id}/stats with master key bypasses role binding check."""
-    from fastapi.testclient import TestClient
-
-    from mnemosine.api.main import app
-
     mock_settings.master_key = "secret"  # type: ignore[attr-defined]
-    response = TestClient(app).get(f"/graphs/{GRAPH_ID}/stats", headers=HEADERS_MASTER_KEY)
+    response = client.get(f"/graphs/{GRAPH_ID}/stats", headers=HEADERS_MASTER_KEY)
 
     assert response.status_code == 200
     data = response.json()

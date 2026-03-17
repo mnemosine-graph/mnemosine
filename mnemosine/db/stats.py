@@ -32,7 +32,7 @@ async def get_entity_class_counts(graph_id: str) -> list[EntityClassCount]:
 
 
 async def get_relation_count(graph_id: str) -> int:
-    """Conta le relazioni nel grafo AGE. Returns 0 if the graph is empty or has no edges.
+    """Conta le relazioni nel grafo AGE. Restituisce 0 se il grafo è vuoto o non ha archi.
 
     Args:
         graph_id: UUID del graph da interrogare.
@@ -70,12 +70,13 @@ async def get_job_stats(graph_id: str) -> tuple[int, list[RecentJob]]:
         Tupla (job_count_completed, ultimi_10_job).
     """
     rows = await fetch_all(
-        f"""SELECT id, file_name, status, created_at, completed_at, result
+        """SELECT id, file_name, status, created_at, completed_at, result
            FROM mnemosine_mgmt.ingestion_jobs
            WHERE graph_id = $1
            ORDER BY created_at DESC
-           LIMIT {RECENT_JOBS_LIMIT}""",
+           LIMIT $2""",
         graph_id,
+        RECENT_JOBS_LIMIT,
     )
     completed_row = await fetch_one(
         """SELECT COUNT(*)::int AS n
