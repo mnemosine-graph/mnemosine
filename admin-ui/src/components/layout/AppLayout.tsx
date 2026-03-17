@@ -30,8 +30,9 @@ export default function AppLayout({ children, selectedGraph, onGraphChange, canW
 
   // Determine current page from pathname
   const pathname = location.pathname;
-  let currentPage = "retrieval";
-  if (pathname.startsWith("/ingestion")) currentPage = "ingestion";
+  let currentPage = "overview";
+  if (pathname.startsWith("/retrieval")) currentPage = "retrieval";
+  else if (pathname.startsWith("/ingestion")) currentPage = "ingestion";
   else if (pathname.startsWith("/ontology")) currentPage = "ontology";
   else if (pathname.startsWith("/api-keys")) currentPage = "api-keys";
   else if (pathname.startsWith("/role-bindings")) currentPage = "role-bindings";
@@ -39,6 +40,7 @@ export default function AppLayout({ children, selectedGraph, onGraphChange, canW
 
   // Graph-scoped nav options
   const graphNavOptions: { label: React.ReactNode; value: string }[] = [
+    { label: <span data-testid="nav-tab-overview">Overview</span>, value: "overview" },
     { label: <span data-testid="nav-tab-retrieval">Retrieval</span>, value: "retrieval" },
   ];
   if (canWrite) {

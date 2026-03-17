@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import { ConfigProvider } from "antd";
 import { AuthProvider, useAuth } from "./hooks/useAuth";
 import LoginPage from "./pages/LoginPage";
@@ -10,6 +10,8 @@ import OntologyPage from "./pages/OntologyPage";
 import ApiKeysPage from "./pages/ApiKeysPage";
 import RoleBindingsPage from "./pages/RoleBindingsPage";
 import CreateGraphPage from "./pages/CreateGraphPage";
+import DashboardPage from "./pages/DashboardPage";
+import GlobalOverviewPage from "./pages/GlobalOverviewPage";
 import type { GraphInfo } from "./api/types";
 
 const ACCENT_COLOR = "#0d5e5e";
@@ -18,6 +20,7 @@ function AppContent() {
   const { apiKey, authType, client, login } = useAuth();
   const [selectedGraph, setSelectedGraph] = useState<string | null>(null);
   const [graphInfo, setGraphInfo] = useState<GraphInfo | null>(null);
+  const navigate = useNavigate();
 
   useEffect(() => {
     if (!client || !selectedGraph) {
@@ -33,6 +36,11 @@ function AppContent() {
 
   const canWrite = graphInfo != null && ["writer", "admin", "master"].includes(graphInfo.role);
   const isMaster = authType === "master_key";
+
+  const handleGraphSelect = (graphId: string) => {
+    setSelectedGraph(graphId);
+    navigate("/overview");
+  };
 
   const selectGraphPrompt = (
     <div style={{ padding: 24, textAlign: "center", color: "#999", marginTop: 100 }}>
@@ -59,6 +67,14 @@ function AppContent() {
 
         {/* Graph-scoped routes */}
         <Route
+          path="/overview"
+          element={
+            selectedGraph
+              ? <DashboardPage graphId={selectedGraph} />
+              : <GlobalOverviewPage onGraphSelect={handleGraphSelect} isMaster={isMaster} />
+          }
+        />
+        <Route
           path="/retrieval"
           element={selectedGraph ? <GraphExplorer graphId={selectedGraph} graphInfo={graphInfo} /> : selectGraphPrompt}
         />
@@ -75,7 +91,7 @@ function AppContent() {
           />
         )}
 
-        <Route path="*" element={<Navigate to="/retrieval" replace />} />
+        <Route path="*" element={<Navigate to="/overview" replace />} />
       </Routes>
     </AppLayout>
   );
