@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import structlog
 
 from mnemosine.db.age import age_execute, parse_agtype_value
@@ -63,6 +65,15 @@ async def get_relation_count(graph_id: str) -> int:
     return 0
 
 
+def _result_dict(value: str | dict | None) -> dict:
+    if not value:
+        return {}
+    if isinstance(value, dict):
+        return value
+    result: dict = json.loads(value)
+    return result
+
+
 async def get_job_stats(graph_id: str) -> tuple[int, list[RecentJob]]:
     """Restituisce il conteggio job completati e gli ultimi 10 job.
 
@@ -94,8 +105,8 @@ async def get_job_stats(graph_id: str) -> tuple[int, list[RecentJob]]:
             status=r["status"],
             created_at=r["created_at"].isoformat(),
             completed_at=r["completed_at"].isoformat() if r["completed_at"] else None,
-            entities_created=r["result"].get("entities_created") if r["result"] else None,
-            relations_created=r["result"].get("relations_created") if r["result"] else None,
+            entities_created=_result_dict(r["result"]).get("entities_created"),
+            relations_created=_result_dict(r["result"]).get("relations_created"),
         )
         for r in rows
     ]

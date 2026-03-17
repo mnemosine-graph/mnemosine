@@ -14,3 +14,4 @@ skills-lock.json
 .agents/
 docs/specs/.env.test
 docs/specs/node_modules
+.superpowers
