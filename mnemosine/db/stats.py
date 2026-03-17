@@ -8,6 +8,8 @@ from mnemosine.models.stats import EntityClassCount, RecentJob
 
 logger = structlog.get_logger()
 
+RECENT_JOBS_LIMIT = 10
+
 
 async def get_entity_class_counts(graph_id: str) -> list[EntityClassCount]:
     """Conta le entità per classe da node_embeddings.
@@ -30,9 +32,7 @@ async def get_entity_class_counts(graph_id: str) -> list[EntityClassCount]:
 
 
 async def get_relation_count(graph_id: str) -> int:
-    """Conta le relazioni nel grafo AGE.
-
-    Returns 0 if the graph is empty or has no edges.
+    """Conta le relazioni nel grafo AGE. Returns 0 if the graph is empty or has no edges.
 
     Args:
         graph_id: UUID del graph da interrogare.
@@ -70,11 +70,11 @@ async def get_job_stats(graph_id: str) -> tuple[int, list[RecentJob]]:
         Tupla (job_count_completed, ultimi_10_job).
     """
     rows = await fetch_all(
-        """SELECT id, file_name, status, created_at, completed_at, result
+        f"""SELECT id, file_name, status, created_at, completed_at, result
            FROM mnemosine_mgmt.ingestion_jobs
            WHERE graph_id = $1
            ORDER BY created_at DESC
-           LIMIT 10""",
+           LIMIT {RECENT_JOBS_LIMIT}""",
         graph_id,
     )
     completed_row = await fetch_one(

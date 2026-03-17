@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
@@ -75,8 +76,6 @@ async def test_get_relation_count_returns_zero_for_empty_graph() -> None:
 
 @pytest.mark.asyncio
 async def test_get_job_stats_maps_recent_jobs_correctly() -> None:
-    import uuid
-
     job_id = uuid.uuid4()
     created = datetime(2026, 3, 17, 10, 0, 0, tzinfo=UTC)
     completed = datetime(2026, 3, 17, 10, 5, 0, tzinfo=UTC)
@@ -107,8 +106,6 @@ async def test_get_job_stats_maps_recent_jobs_correctly() -> None:
 
 @pytest.mark.asyncio
 async def test_get_job_stats_handles_null_result_and_completed_at() -> None:
-    import uuid
-
     job_id = uuid.uuid4()
     created = datetime(2026, 3, 17, 10, 0, 0, tzinfo=UTC)
     mock_rows = [
