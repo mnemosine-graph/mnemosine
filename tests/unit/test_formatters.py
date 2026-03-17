@@ -63,6 +63,22 @@ def test_markdown_formatter_has_table_syntax() -> None:
     assert "|" in result
 
 
+def test_markdown_formatter_includes_description() -> None:
+    subgraph = Subgraph(
+        entities=[
+            SubgraphEntity(
+                id="e1", name="Mario", class_="Person",
+                properties={"_description": "Italian plumber."},
+            ),
+            SubgraphEntity(id="e2", name="Luigi", class_="Person", properties={}),
+        ],
+        relations=[],
+    )
+    result = formatter_registry.format("markdown", subgraph)
+    assert "Description" in result
+    assert "Italian plumber." in result
+
+
 def test_unknown_format_raises_value_error() -> None:
     with pytest.raises(ValueError, match="unknown_fmt"):
         formatter_registry.format("unknown_fmt", _make_subgraph())

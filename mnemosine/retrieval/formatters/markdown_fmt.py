@@ -17,9 +17,10 @@ class MarkdownFormatter(SubgraphFormatter):
         Returns:
             Markdown string with entities and relations tables.
         """
-        lines = ["## Entities", "| ID | Name | Class |", "|---|---|---|"]
+        lines = ["## Entities", "| ID | Name | Class | Description |", "|---|---|---|---|"]
         for e in subgraph.entities:
-            lines.append(f"| {e.id} | {e.name} | {e.class_} |")
+            desc = e.properties.get("_description", "")
+            lines.append(f"| {e.id} | {e.name} | {e.class_} | {desc} |")
         lines += ["", "## Relations", "| From | Relation | To |", "|---|---|---|"]
         for r in subgraph.relations:
             lines.append(f"| {r.from_id} | {r.relation} | {r.to_id} |")
