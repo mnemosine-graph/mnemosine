@@ -115,3 +115,26 @@ export interface CreateGraphRequest {
 export interface CreateGraphResponse {
   graph_id: string;
 }
+
+export interface EntityClassCount {
+  class_name: string;
+  count: number;
+}
+
+export interface RecentJob {
+  id: string;
+  file_name: string | null;
+  status: "pending" | "running" | "completed" | "failed";
+  created_at: string;
+  completed_at: string | null;
+  entities_created: number | null;
+  relations_created: number | null;
+}
+
+export interface GraphStats {
+  entity_count: number;
+  entity_classes: EntityClassCount[];
+  relation_count: number;
+  job_count: number;
+  recent_jobs: RecentJob[];
+}

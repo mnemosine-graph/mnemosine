@@ -12,6 +12,7 @@ import type {
   OntologyResponse,
   CreateGraphRequest,
   CreateGraphResponse,
+  GraphStats,
 } from "./types";
 
 export type AuthType = "api_key" | "master_key";
@@ -70,6 +71,10 @@ export class ApiClient {
 
   getGraphInfo(graphId: string): Promise<GraphInfo> {
     return this.request(`/graphs/${graphId}/info`);
+  }
+
+  getGraphStats(graphId: string): Promise<GraphStats> {
+    return this.request(`/graphs/${graphId}/stats`);
   }
 
   listJobs(graphId: string): Promise<IngestionJob[]> {
