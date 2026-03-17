@@ -47,7 +47,10 @@ async def get_relation_count(graph_id: str) -> int:
             RETURN COUNT(r) AS n
         $$) AS (n agtype)
     """
-    rows = await age_execute(sql)
+    try:
+        rows = await age_execute(sql)
+    except Exception:
+        return 0
     if not rows:
         return 0
     raw = parse_agtype_value(rows[0]["n"])

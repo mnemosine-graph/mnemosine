@@ -90,7 +90,6 @@ export default function GlobalOverviewPage({ onGraphSelect, isMaster }: Props) {
               key={graph.id}
               onClick={() => {
                 onGraphSelect(graph.id);
-                navigate("/overview");
               }}
               style={{
                 width: 220,

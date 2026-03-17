@@ -84,6 +84,14 @@ async def test_get_relation_count_returns_zero_for_empty_graph() -> None:
 
 
 @pytest.mark.asyncio
+async def test_get_relation_count_returns_zero_when_age_graph_missing() -> None:
+    with patch("mnemosine.db.stats.age_execute", new_callable=AsyncMock) as mock_age:
+        mock_age.side_effect = Exception("graph does not exist")
+        result = await get_relation_count("some-graph-id")
+    assert result == 0
+
+
+@pytest.mark.asyncio
 async def test_get_job_stats_maps_recent_jobs_correctly() -> None:
     job_id = uuid.uuid4()
     created = datetime(2026, 3, 17, 10, 0, 0, tzinfo=UTC)

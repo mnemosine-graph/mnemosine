@@ -12,7 +12,24 @@ function formatJobDate(iso: string): string {
 }
 
 function StatusBadge({ status }: { status: RecentJob["status"] }) {
-  const isCompleted = status === "completed";
+  let background: string;
+  let color: string;
+  let symbol: string;
+
+  if (status === "completed") {
+    background = "#f6ffed";
+    color = "#52c41a";
+    symbol = "✓";
+  } else if (status === "failed") {
+    background = "#fff1f0";
+    color = "#ff4d4f";
+    symbol = "✗";
+  } else {
+    background = "#f5f5f5";
+    color = "#888";
+    symbol = "⋯";
+  }
+
   return (
     <span
       style={{
@@ -21,11 +38,11 @@ function StatusBadge({ status }: { status: RecentJob["status"] }) {
         borderRadius: 4,
         fontSize: 11,
         fontWeight: 600,
-        background: isCompleted ? "#f6ffed" : "#fff1f0",
-        color: isCompleted ? "#52c41a" : "#ff4d4f",
+        background,
+        color,
       }}
     >
-      {isCompleted ? "✓" : "✗"}
+      {symbol}
     </span>
   );
 }
