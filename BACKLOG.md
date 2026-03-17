@@ -2,11 +2,11 @@
 
 ## Phase 0 — Bug fix & short-term improvements
 
-- [ ] Metadata ingestion → properties dei nodi estratti (i metadata passati in `POST /ingest` devono diventare properties delle entità)
-- [ ] Filtro per properties nelle query (es. `"options": { "filters": { "source": "doc-123" } }`)
-- [ ] Admin UI Dashboard con statistiche del grafo (entities count, relations count, job history)
+- [x] Metadata ingestion → properties dei nodi estratti (i metadata passati in `POST /ingest` devono diventare properties delle entità)
+- [x] Filtro per properties nelle query (es. `"options": { "filters": { "source": "doc-123" } }`)
+- [x] Admin UI Dashboard con statistiche del grafo (entities count, relations count, job history)
 - [x] Formatter non-JSON non riportano la _description dei nodi
-- [ ] Autocomplete Cypher incompleto
+- [x] Autocomplete Cypher incompleto
 
 ## Phase 1 — SaaS foundation
 
