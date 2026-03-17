@@ -5,20 +5,19 @@
 - [ ] Metadata ingestion → properties dei nodi estratti (i metadata passati in `POST /ingest` devono diventare properties delle entità)
 - [ ] Filtro per properties nelle query (es. `"options": { "filters": { "source": "doc-123" } }`)
 - [ ] Admin UI Dashboard con statistiche del grafo (entities count, relations count, job history)
-- [ ] Formatter non-JSON non riportano le properties delle entity — fix o comportamento intenzionale documentato
-- [ ] Autocomplete Cypher incompleto e con overflow UI
-- [ ] Raffinare la logica di merge delle entity
+- [x] Formatter non-JSON non riportano la _description dei nodi
+- [ ] Autocomplete Cypher incompleto
 
-## Phase 1 — Content & integrations
-
-- [ ] Ingestion multi-formato: PDF, Word (.docx), Markdown, HTML
-- [ ] Nodo custom n8n per ingestion e query
-
-## Phase 2 — SaaS foundation
+## Phase 1 — SaaS foundation
 
 - [ ] Autenticazione utenti (multi-tenant, org/team)
 - [ ] Bring Your Own API Key — free tier
 - [ ] Landing page + docs pubbliche
+
+## Phase 2 — Content & integrations
+
+- [ ] Ingestion multi-formato: PDF, Word (.docx), Markdown, HTML
+- [ ] Nodo custom n8n per ingestion e query
 
 ## Phase 3 — Agent Integration Layer
 
