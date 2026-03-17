@@ -41,6 +41,22 @@ def test_text_formatter_shows_triples() -> None:
     assert "Luigi" in result
 
 
+def test_text_formatter_includes_description() -> None:
+    subgraph = Subgraph(
+        entities=[
+            SubgraphEntity(
+                id="e1", name="Mario", class_="Person",
+                properties={"_description": "Italian plumber."},
+            ),
+            SubgraphEntity(id="e2", name="Luigi", class_="Person", properties={}),
+        ],
+        relations=[],
+    )
+    result = formatter_registry.format("text", subgraph)
+    assert "Description: Italian plumber." in result
+    assert result.count("Description:") == 1  # Luigi has no description — no line emitted
+
+
 def test_markdown_formatter_has_table_syntax() -> None:
     result = formatter_registry.format("markdown", _make_subgraph())
     assert isinstance(result, str)

@@ -21,6 +21,9 @@ class TextFormatter(SubgraphFormatter):
         lines = ["Entities:"]
         for e in subgraph.entities:
             lines.append(f"  - {e.name} ({e.class_})")
+            desc = e.properties.get("_description")
+            if desc:
+                lines.append(f"      Description: {desc}")
         lines.append("\nRelations:")
         for r in subgraph.relations:
             src = id_to_name.get(r.from_id, r.from_id)
