@@ -292,7 +292,100 @@ Al ritorno dal callback OAuth, l'Admin UI:
 
 ---
 
-## 9. Dipendenze da aggiungere
+## 9. BYOK — Configurazione LLM per utente
+
+### 9.1 Modello
+
+Ogni utente può impostare una **configurazione LLM di default** (extraction + embedding provider). I nuovi graph ereditano questi default automaticamente. L'override per-graph resta possibile passando `llm_config` esplicitamente al momento della creazione del graph.
+
+La struttura è la stessa già usata in `graphs.llm_config`:
+
+```json
+{
+  "extraction": {
+    "provider": "openai",
+    "base_url": "https://api.openai.com/v1",
+    "model": "gpt-4o-mini",
+    "api_key": "sk-..."
+  },
+  "embedding": {
+    "provider": "openai",
+    "base_url": "https://api.openai.com/v1",
+    "model": "text-embedding-3-small",
+    "api_key": "sk-..."
+  }
+}
+```
+
+Le API key LLM sono cifrate a riposo (stessa logica già applicata a `graphs.llm_config`).
+
+### 9.2 Schema DB — aggiunta a Migration 006
+
+```sql
+CREATE TABLE IF NOT EXISTS mnemosine_mgmt.user_llm_config (
+    user_id    UUID PRIMARY KEY REFERENCES mnemosine_mgmt.users(id) ON DELETE CASCADE,
+    llm_config JSONB NOT NULL,   -- LLMConfig cifrata, stesso formato di graphs.llm_config
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+```
+
+### 9.3 Endpoint
+
+Tutti protetti da JWT (`Authorization: Bearer <JWT>`):
+
+```
+GET    /me/llm-config    → legge la config LLM corrente dell'utente
+PUT    /me/llm-config    → imposta / aggiorna la config LLM (body: LLMConfig completo)
+DELETE /me/llm-config    → rimuove la config LLM dell'utente
+```
+
+**Response `GET /me/llm-config`** — le API key sono mascherate nella response (mai esposte in chiaro):
+
+```json
+{
+  "extraction": {
+    "provider": "openai",
+    "base_url": "https://api.openai.com/v1",
+    "model": "gpt-4o-mini",
+    "api_key": "sk-...****"
+  },
+  "embedding": {
+    "provider": "openai",
+    "base_url": "https://api.openai.com/v1",
+    "model": "text-embedding-3-small",
+    "api_key": "sk-...****"
+  }
+}
+```
+
+Se non è stata impostata alcuna config → `404 Not Found`.
+
+### 9.4 Flusso creazione graph
+
+`POST /graphs` con JWT:
+
+1. Se il body include `llm_config` → usata direttamente (override per-graph, comportamento invariato).
+2. Se il body **non** include `llm_config` → si legge `user_llm_config` dell'utente e si usa come default.
+3. Se il body non include `llm_config` **e** l'utente non ha un default impostato → `400 Bad Request`:
+   ```json
+   { "error": "llm_config_required", "message": "Set a default LLM config via PUT /me/llm-config or provide llm_config in the request body." }
+   ```
+
+La `llm_config` effettivamente salvata nel graph è sempre una copia — modifiche successive ai default utente non si propagano ai graph esistenti.
+
+### 9.5 Admin UI — sezione BYOK
+
+Nella pagina `/me`, sotto il profilo e i limiti, aggiungere una sezione **"LLM Provider"**:
+
+- Form con i campi per extraction e embedding (provider, base_url, model, api_key)
+- API key mostrate mascherate dopo il salvataggio
+- Bottone "Salva" → `PUT /me/llm-config`
+- Bottone "Rimuovi" → `DELETE /me/llm-config`
+- Messaggio esplicativo: "Questa configurazione viene usata automaticamente quando crei un nuovo graph. Puoi sovrascriverla per singolo graph."
+
+---
+
+## 10. Dipendenze da aggiungere
 
 ```
 fastapi-users[sqlalchemy]   # OAuth + JWT + user management
@@ -303,7 +396,7 @@ Redis è già presente nello stack (Celery broker) — usato anche per gli OTP.
 
 ---
 
-## 10. Testing
+## 11. Testing
 
 Segue TDD — test prima dell'implementazione.
 
@@ -316,12 +409,16 @@ Segue TDD — test prima dell'implementazione.
 - **OTP monouso:** il secondo uso dello stesso OTP torna `401`.
 - **OTP scaduto:** OTP usato dopo 30s torna `401`.
 - **DELETE /me:** dopo cancellazione asincrona, il JWT dell'utente cancellato ritorna `401`; i graph AGE e i record pgvector sono rimossi.
+- **BYOK — ereditarietà:** graph creato senza `llm_config` esplicito eredita la config utente; graph creato con `llm_config` esplicito usa quella, ignorando i default.
+- **BYOK — assenza default:** `POST /graphs` senza `llm_config` e senza default utente ritorna `400` con `error: llm_config_required`.
+- **BYOK — API key mascherate:** `GET /me/llm-config` non espone mai la API key in chiaro — solo ultimi 4 caratteri visibili.
+- **BYOK — copia al graph:** modifica successiva a `PUT /me/llm-config` non modifica la `llm_config` di un graph già creato.
 - **Unit:** mock OAuth callback, verifica enforcement limiti, verifica `model_validator` config.
 - **Integration:** flusso completo con provider OAuth mockati (VCR cassette).
 
 ---
 
-## 11. Fuori scope
+## 12. Fuori scope
 
 - Org / team
 - Billing e piani a pagamento
