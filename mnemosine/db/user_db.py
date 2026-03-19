@@ -11,6 +11,7 @@ from fastapi_users.authentication import AuthenticationBackend, BearerTransport,
 from fastapi_users.db import SQLAlchemyUserDatabase
 from httpx_oauth.clients.github import GitHubOAuth2
 from httpx_oauth.clients.google import GoogleOAuth2
+from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from mnemosine.config import settings
@@ -48,16 +49,19 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
     ) -> None:
         """Populate display_name from email prefix on first OAuth association."""
         if not user.display_name:
-            from sqlalchemy import update as sa_update
-
+            display_name = user.email.split("@")[0] if user.email else None
+            if not display_name:
+                return
             async with async_session_maker() as session:
-                display_name = user.email.split("@")[0]
                 await session.execute(
                     sa_update(User)
                     .where(User.id == user.id)  # type: ignore[arg-type]
                     .values(display_name=display_name)
                 )
                 await session.commit()
+            logger.info("user.oauth_associated", user_id=str(user.id), display_name=display_name)
+        else:
+            logger.debug("user.oauth_associated.skipped", user_id=str(user.id))
 
     async def on_after_register(self, user: User, request: Any = None) -> None:
         """Create user_limits row with free-tier defaults after registration."""
