@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import json
 import os
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
 # ── validate_master_key ────────────────────────────────────────────────────────
 
@@ -134,3 +136,42 @@ async def test_require_permission_rejects_invalid_master_key() -> None:
         with pytest.raises(HTTPException) as exc_info:
             await dep(request, x_master_key="wrong-key", x_api_key=None)
         assert exc_info.value.status_code == 401
+
+
+# ── OTP token exchange ──────────────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_token_exchange_invalid_otp() -> None:
+    """POST /auth/token with unknown OTP returns 401."""
+    from mnemosine.api.main import app
+
+    with patch("mnemosine.api.routers.auth.get_redis") as mock_redis_ctx:
+        mock_client = AsyncMock()
+        mock_client.get = AsyncMock(return_value=None)
+        mock_redis_ctx.return_value.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_redis_ctx.return_value.__aexit__ = AsyncMock(return_value=False)
+        client = TestClient(app)
+        resp = client.post("/auth/token", json={"otp": "nonexistent-otp"})
+        assert resp.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_token_exchange_valid_otp() -> None:
+    """POST /auth/token with valid OTP returns access_token and deletes OTP."""
+    from mnemosine.api.main import app
+
+    mock_client = AsyncMock()
+    mock_client.get = AsyncMock(
+        return_value=json.dumps({"jwt": "test.jwt.token"}).encode()
+    )
+    mock_client.delete = AsyncMock()
+
+    with patch("mnemosine.api.routers.auth.get_redis") as mock_redis_ctx:
+        mock_redis_ctx.return_value.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_redis_ctx.return_value.__aexit__ = AsyncMock(return_value=False)
+        client = TestClient(app)
+        resp = client.post("/auth/token", json={"otp": "valid-otp"})
+        assert resp.status_code == 200
+        assert resp.json()["access_token"] == "test.jwt.token"
+        mock_client.delete.assert_called_once()

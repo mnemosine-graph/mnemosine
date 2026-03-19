@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from mnemosine.api.routers import (
     api_keys,
+    auth,
     graphs,
     info,
     ingest,
@@ -19,18 +20,30 @@ from mnemosine.api.routers import (
     role_bindings,
     stats,
 )
+from mnemosine.config import settings
 from mnemosine.db.postgres import close_pool, get_pool
+from mnemosine.db.user_db import (
+    auth_backend,
+    engine,
+    fastapi_users,
+    github_oauth_client,
+    google_oauth_client,
+)
 
 logger = structlog.get_logger()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-    """Manage the asyncpg connection pool lifecycle."""
+    """Manage asyncpg pool and SQLAlchemy engine lifecycle."""
     await get_pool()
+    async with engine.begin() as _conn:
+        # Validate SQLAlchemy connection (DDL is managed by migrations)
+        pass
     logger.info("app.started")
     yield
     await close_pool()
+    await engine.dispose()
     logger.info("app.stopped")
 
 
@@ -44,6 +57,36 @@ app.include_router(api_keys.router)
 app.include_router(role_bindings.router)
 app.include_router(info.router)
 app.include_router(stats.router)
+app.include_router(auth.router)
+
+# OAuth routes — only included if providers are configured
+if google_oauth_client is not None:
+    app.include_router(
+        fastapi_users.get_oauth_router(
+            google_oauth_client,
+            auth_backend,
+            settings.jwt_secret,
+            redirect_url="/auth/google/wrap",
+            associate_by_email=True,
+            is_verified_by_default=True,
+        ),
+        prefix="/auth/google",
+        tags=["auth"],
+    )
+
+if github_oauth_client is not None:
+    app.include_router(
+        fastapi_users.get_oauth_router(
+            github_oauth_client,
+            auth_backend,
+            settings.jwt_secret,
+            redirect_url="/auth/github/wrap",
+            associate_by_email=True,
+            is_verified_by_default=True,
+        ),
+        prefix="/auth/github",
+        tags=["auth"],
+    )
 
 
 @app.get("/health")
