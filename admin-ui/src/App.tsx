@@ -16,6 +16,43 @@ import type { GraphInfo } from "./api/types";
 
 const ACCENT_COLOR = "#0d5e5e";
 
+function OAuthCallbackPage() {
+  const { loginWithJwt } = useAuth();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const otp = params.get("otp");
+    if (!otp) {
+      navigate("/", { replace: true });
+      return;
+    }
+    // Exchange OTP for JWT — OTP is single-use and expires in 30s.
+    // The JWT never appeared in the browser URL (OTP pattern).
+    fetch("/auth/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ otp }),
+    })
+      .then((r) => r.json())
+      .then((data: { access_token?: string }) => {
+        if (data.access_token) {
+          loginWithJwt(data.access_token);
+          navigate("/overview", { replace: true });
+        } else {
+          navigate("/?error=auth_failed", { replace: true });
+        }
+      })
+      .catch(() => navigate("/?error=auth_failed", { replace: true }));
+  }, [loginWithJwt, navigate]);
+
+  return (
+    <div style={{ color: "#fff", padding: 48, textAlign: "center" }}>
+      Accesso in corso...
+    </div>
+  );
+}
+
 function AppContent() {
   const { apiKey, authType, client, login } = useAuth();
   const [selectedGraph, setSelectedGraph] = useState<string | null>(null);
@@ -31,7 +68,12 @@ function AppContent() {
   }, [client, selectedGraph]);
 
   if (!apiKey) {
-    return <LoginPage onLogin={login} />;
+    return (
+      <Routes>
+        <Route path="/auth/callback" element={<OAuthCallbackPage />} />
+        <Route path="*" element={<LoginPage onLogin={login} />} />
+      </Routes>
+    );
   }
 
   const canWrite = graphInfo != null && ["writer", "admin", "master"].includes(graphInfo.role);

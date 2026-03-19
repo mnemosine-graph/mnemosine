@@ -1,53 +1,90 @@
 import { useState } from "react";
-import { Input, Button, Card, Typography, Segmented } from "antd";
-import { KeyOutlined } from "@ant-design/icons";
+import { Button, Card, Divider, Input, Space, Typography } from "antd";
+import { GithubOutlined, GoogleOutlined } from "@ant-design/icons";
 import type { AuthType } from "../api/client";
+
+const { Title, Text } = Typography;
 
 interface Props {
   onLogin: (key: string, authType: AuthType) => void;
 }
 
 export default function LoginPage({ onLogin }: Props) {
-  const [authType, setAuthType] = useState<AuthType>("api_key");
-  const [key, setKey] = useState("");
+  const [legacyKey, setLegacyKey] = useState("");
+  const [legacyType, setLegacyType] = useState<AuthType>("master_key");
 
-  const handleSubmit = () => {
-    if (key.trim()) onLogin(key.trim(), authType);
+  const handleOAuth = (provider: "google" | "github") => {
+    // Redirect to FastAPI-Users authorize endpoint.
+    // The backend completes OAuth and redirects to /auth/{provider}/wrap,
+    // which wraps the JWT in a short-lived OTP and redirects to /admin/auth/callback?otp=...
+    // The SPA then exchanges the OTP for a JWT via POST /auth/token.
+    window.location.href = `/auth/${provider}/authorize`;
   };
 
-  const placeholder = authType === "api_key" ? "API Key" : "Master Key";
-
   return (
-    <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", minHeight: "100vh" }}>
-      <img src="/admin/logo.png" alt="Mnemosine" style={{ height: 120, marginBottom: 32 }} />
-      <Card style={{ width: 400 }}>
-        <Typography.Title level={3} style={{ textAlign: "center" }}>
-          Mnemosine Admin
-        </Typography.Title>
-        <Segmented
-          block
-          options={[
-            { label: "API Key", value: "api_key" },
-            { label: "Master Key", value: "master_key" },
-          ]}
-          value={authType}
-          onChange={(val) => {
-            setAuthType(val as AuthType);
-            setKey("");
-          }}
-          style={{ marginBottom: 16 }}
-        />
-        <Input
-          prefix={<KeyOutlined />}
-          placeholder={placeholder}
-          value={key}
-          onChange={(e) => setKey(e.target.value)}
-          onPressEnter={handleSubmit}
-          style={{ marginBottom: 16 }}
-        />
-        <Button type="primary" block disabled={!key.trim()} onClick={handleSubmit}>
-          Login
-        </Button>
+    <div style={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: "100vh", background: "#0a0a0f" }}>
+      <Card style={{ width: 400, background: "#111827", border: "1px solid #1f2937" }}>
+        <Space direction="vertical" size="large" style={{ width: "100%" }}>
+          <Title level={3} style={{ color: "#fff", textAlign: "center", margin: 0 }}>
+            Mnemosine
+          </Title>
+
+          <Space direction="vertical" size="middle" style={{ width: "100%" }}>
+            <Button
+              size="large"
+              icon={<GoogleOutlined />}
+              block
+              onClick={() => handleOAuth("google")}
+              style={{ background: "#1f2937", color: "#fff", border: "1px solid #374151" }}
+            >
+              Continua con Google
+            </Button>
+            <Button
+              size="large"
+              icon={<GithubOutlined />}
+              block
+              onClick={() => handleOAuth("github")}
+              style={{ background: "#1f2937", color: "#fff", border: "1px solid #374151" }}
+            >
+              Continua con GitHub
+            </Button>
+          </Space>
+
+          <Divider style={{ color: "#4b5563", borderColor: "#1f2937" }}>
+            <Text style={{ color: "#6b7280", fontSize: 12 }}>oppure accedi con chiave</Text>
+          </Divider>
+
+          <Space.Compact style={{ width: "100%" }}>
+            <Button
+              style={{ width: 110, background: legacyType === "master_key" ? "#0d5e5e" : "#1f2937", color: "#fff", border: "1px solid #374151" }}
+              onClick={() => setLegacyType("master_key")}
+            >
+              Master Key
+            </Button>
+            <Button
+              style={{ width: 110, background: legacyType === "api_key" ? "#0d5e5e" : "#1f2937", color: "#fff", border: "1px solid #374151" }}
+              onClick={() => setLegacyType("api_key")}
+            >
+              API Key
+            </Button>
+          </Space.Compact>
+          <Space.Compact style={{ width: "100%" }}>
+            <Input.Password
+              placeholder={legacyType === "master_key" ? "Master key..." : "API key..."}
+              value={legacyKey}
+              onChange={(e) => setLegacyKey(e.target.value)}
+              onPressEnter={() => legacyKey && onLogin(legacyKey, legacyType)}
+              style={{ background: "#1f2937", color: "#fff", border: "1px solid #374151" }}
+            />
+            <Button
+              type="primary"
+              onClick={() => legacyKey && onLogin(legacyKey, legacyType)}
+              disabled={!legacyKey}
+            >
+              Accedi
+            </Button>
+          </Space.Compact>
+        </Space>
       </Card>
     </div>
   );
