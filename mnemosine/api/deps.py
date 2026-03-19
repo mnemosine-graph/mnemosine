@@ -126,8 +126,12 @@ async def resolve_role(
     raise HTTPException(status_code=403, detail="Access denied")
 
 
-from mnemosine.db.user_db import current_active_user  # noqa: E402
+from mnemosine.db.user_db import current_active_user, fastapi_users  # noqa: E402
 from mnemosine.models.user import User as UserModel  # noqa: E402, F401
 
 # Re-export for use in routers — avoids importing from user_db directly.
 get_current_user = current_active_user
+
+# Optional variant: returns None instead of raising 401 when no token is present.
+# Used in endpoints that support multiple auth methods (master key, JWT, API key).
+get_current_user_optional = fastapi_users.current_user(active=True, optional=True)
