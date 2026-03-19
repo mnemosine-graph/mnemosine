@@ -10,12 +10,15 @@ import type {
   RoleBinding,
   CreateRoleBindingRequest,
   OntologyResponse,
+  LLMConfig,
   CreateGraphRequest,
   CreateGraphResponse,
   GraphStats,
+  UserProfile,
+  LLMConfigMasked,
 } from "./types";
 
-export type AuthType = "api_key" | "master_key";
+export type AuthType = "api_key" | "master_key" | "jwt";
 
 export class ApiClient {
   private key: string;
@@ -27,9 +30,9 @@ export class ApiClient {
   }
 
   private authHeaders(): Record<string, string> {
-    return this.authType === "master_key"
-      ? { "X-Master-Key": this.key }
-      : { "X-API-Key": this.key };
+    if (this.authType === "master_key") return { "X-Master-Key": this.key };
+    if (this.authType === "jwt") return { "Authorization": `Bearer ${this.key}` };
+    return { "X-API-Key": this.key };
   }
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -158,5 +161,30 @@ export class ApiClient {
 
   deleteGraph(graphId: string): Promise<void> {
     return this.request(`/graphs/${graphId}`, { method: "DELETE" });
+  }
+
+  // --- User Profile ---
+
+  getMe(): Promise<UserProfile> {
+    return this.request<UserProfile>("/me");
+  }
+
+  getLlmConfig(): Promise<LLMConfigMasked> {
+    return this.request<LLMConfigMasked>("/me/llm-config");
+  }
+
+  putLlmConfig(config: LLMConfig): Promise<LLMConfigMasked> {
+    return this.request<LLMConfigMasked>("/me/llm-config", {
+      method: "PUT",
+      body: JSON.stringify(config),
+    });
+  }
+
+  deleteLlmConfig(): Promise<void> {
+    return this.request<void>("/me/llm-config", { method: "DELETE" });
+  }
+
+  deleteMe(): Promise<void> {
+    return this.request<void>("/me", { method: "DELETE" });
   }
 }

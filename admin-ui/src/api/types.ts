@@ -138,3 +138,33 @@ export interface GraphStats {
   job_count: number;
   recent_jobs: RecentJob[];
 }
+
+export interface LLMProviderConfigMasked {
+  provider: string;
+  base_url: string;
+  model: string;
+  api_key: string; // masked in responses
+}
+
+export interface LLMConfigMasked {
+  extraction: LLMProviderConfigMasked;
+  embedding: LLMProviderConfigMasked;
+}
+
+export interface UserLimits {
+  max_graphs: number;
+  graphs_used: number;
+  max_api_keys: number;
+  api_keys_used: number;
+  max_ingestion_jobs_per_month: number;
+  ingestion_jobs_this_month: number;
+}
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  tier: string;
+  limits: UserLimits;
+}
