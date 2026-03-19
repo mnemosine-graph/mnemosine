@@ -12,6 +12,7 @@ import RoleBindingsPage from "./pages/RoleBindingsPage";
 import CreateGraphPage from "./pages/CreateGraphPage";
 import DashboardPage from "./pages/DashboardPage";
 import GlobalOverviewPage from "./pages/GlobalOverviewPage";
+import MePage from "./pages/MePage";
 import type { GraphInfo } from "./api/types";
 
 const ACCENT_COLOR = "#0d5e5e";
@@ -78,6 +79,7 @@ function AppContent() {
 
   const canWrite = graphInfo != null && ["writer", "admin", "master"].includes(graphInfo.role);
   const isMaster = authType === "master_key";
+  const isJwtAuth = authType === "jwt";
 
   const handleGraphSelect = (graphId: string) => {
     setSelectedGraph(graphId);
@@ -98,6 +100,9 @@ function AppContent() {
       authType={authType}
     >
       <Routes>
+        {/* JWT user profile route */}
+        {isJwtAuth && <Route path="/me" element={<MePage />} />}
+
         {/* Admin routes — no graph required */}
         {isMaster && (
           <>

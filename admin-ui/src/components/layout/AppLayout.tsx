@@ -1,5 +1,5 @@
-import { Layout, Select, Button, Segmented } from "antd";
-import { LogoutOutlined } from "@ant-design/icons";
+import { Layout, Select, Button, Segmented, Avatar, Dropdown } from "antd";
+import { LogoutOutlined, UserOutlined } from "@ant-design/icons";
 import { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
@@ -17,7 +17,7 @@ interface Props {
 }
 
 export default function AppLayout({ children, selectedGraph, onGraphChange, canWrite, authType }: Props) {
-  const { client, logout } = useAuth();
+  const { client, logout, isJwtAuth } = useAuth();
   const [graphs, setGraphs] = useState<GraphSummary[]>([]);
   const navigate = useNavigate();
   const location = useLocation();
@@ -89,9 +89,22 @@ export default function AppLayout({ children, selectedGraph, onGraphChange, canW
             onChange={(val) => navigate(`/${val}`)}
           />
         )}
-        <Button icon={<LogoutOutlined />} type="text" style={{ color: "#555" }} onClick={logout}>
-          Logout
-        </Button>
+        {isJwtAuth ? (
+          <Dropdown
+            menu={{
+              items: [
+                { key: "me", label: "Account", onClick: () => navigate("/me") },
+                { key: "logout", label: "Logout", danger: true, onClick: logout },
+              ],
+            }}
+          >
+            <Avatar icon={<UserOutlined />} style={{ cursor: "pointer" }} />
+          </Dropdown>
+        ) : (
+          <Button icon={<LogoutOutlined />} type="text" style={{ color: "#555" }} onClick={logout}>
+            Logout
+          </Button>
+        )}
       </Header>
       <Content style={{ padding: 0 }}>{children}</Content>
     </Layout>
