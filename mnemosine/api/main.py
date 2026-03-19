@@ -15,6 +15,7 @@ from mnemosine.api.routers import (
     graphs,
     info,
     ingest,
+    me,
     ontology,
     query,
     role_bindings,
@@ -58,6 +59,7 @@ app.include_router(role_bindings.router)
 app.include_router(info.router)
 app.include_router(stats.router)
 app.include_router(auth.router)
+app.include_router(me.router)
 
 # OAuth routes — only included if providers are configured
 if google_oauth_client is not None:

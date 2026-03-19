@@ -124,3 +124,10 @@ async def resolve_role(
             return role
 
     raise HTTPException(status_code=403, detail="Access denied")
+
+
+from mnemosine.db.user_db import current_active_user  # noqa: E402
+from mnemosine.models.user import User as UserModel  # noqa: E402, F401
+
+# Re-export for use in routers — avoids importing from user_db directly.
+get_current_user = current_active_user
