@@ -52,7 +52,7 @@ def test_list_api_keys_requires_master_key() -> None:
 
         client = TestClient(app)
         response = client.get("/api-keys")
-    assert response.status_code == 422  # header mancante
+    assert response.status_code == 401  # no auth provided
 
 
 def test_list_api_keys_wrong_master_key_returns_401() -> None:
