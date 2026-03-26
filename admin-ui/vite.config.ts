@@ -11,6 +11,8 @@ export default defineConfig({
       "/health": "http://localhost:8000",
       "/api-keys": "http://localhost:8000",
       "/role-bindings": "http://localhost:8000",
+      "/auth": "http://localhost:8000",
+      "/me": "http://localhost:8000",
     },
   },
   test: {

@@ -13,12 +13,18 @@ export default function LoginPage({ onLogin }: Props) {
   const [legacyKey, setLegacyKey] = useState("");
   const [legacyType, setLegacyType] = useState<AuthType>("master_key");
 
-  const handleOAuth = (provider: "google" | "github") => {
-    // Redirect to FastAPI-Users authorize endpoint.
-    // The backend completes OAuth and redirects to /auth/{provider}/wrap,
-    // which wraps the JWT in a short-lived OTP and redirects to /admin/auth/callback?otp=...
+  const handleOAuth = async (provider: "google" | "github") => {
+    // fastapi-users returns {"authorization_url": "..."} — fetch it then redirect.
+    // The backend completes OAuth at /auth/{provider}/callback, mints a JWT,
+    // wraps it in a short-lived Redis OTP, and redirects to /admin/auth/callback?otp=...
     // The SPA then exchanges the OTP for a JWT via POST /auth/token.
-    window.location.href = `/auth/${provider}/authorize`;
+    try {
+      const resp = await fetch(`/auth/${provider}/authorize`);
+      const { authorization_url } = await resp.json() as { authorization_url: string };
+      window.location.href = authorization_url;
+    } catch {
+      // ignore — user stays on login page
+    }
   };
 
   return (

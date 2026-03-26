@@ -6,8 +6,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 import structlog
-from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from mnemosine.config import settings
@@ -80,39 +79,18 @@ async def exchange_otp_for_token(body: TokenRequest) -> TokenResponse:
     return TokenResponse(access_token=data["jwt"])
 
 
-@router.get("/google/wrap")
-async def google_oauth_wrap(request: Request) -> RedirectResponse:
-    """Intercept FastAPI-Users JWT redirect, wrap in OTP, redirect to SPA.
+def _spa_url(path: str) -> str:
+    """Build absolute URL for SPA path, respecting FRONTEND_BASE_URL.
 
-    FastAPI-Users calls this URL after /auth/google/callback with ?access_token=<jwt>.
-    We create an OTP, store the JWT in Redis, and redirect to the SPA with ?otp=<code>
-    so the JWT never appears in the browser history.
-
-    Args:
-        request: Incoming request with access_token query param.
-
-    Returns:
-        Redirect to /admin/auth/callback?otp=<code>
-    """
-    jwt_token = request.query_params.get("access_token")
-    if not jwt_token:
-        return RedirectResponse(url="/admin/login?error=oauth_failed")
-    otp = await create_otp(jwt_token)
-    return RedirectResponse(url=f"/admin/auth/callback?otp={otp}")
-
-
-@router.get("/github/wrap")
-async def github_oauth_wrap(request: Request) -> RedirectResponse:
-    """Intercept FastAPI-Users JWT redirect for GitHub OAuth.
+    In production FRONTEND_BASE_URL is empty and the redirect is relative
+    (same-origin). In development set FRONTEND_BASE_URL=http://localhost:3000
+    so the redirect lands on the Vite dev server instead of the API server.
 
     Args:
-        request: Incoming request with access_token query param.
+        path: SPA path, e.g. "/admin/auth/callback?otp=xxx".
 
     Returns:
-        Redirect to /admin/auth/callback?otp=<code>
+        Absolute URL if FRONTEND_BASE_URL is set, otherwise the path as-is.
     """
-    jwt_token = request.query_params.get("access_token")
-    if not jwt_token:
-        return RedirectResponse(url="/admin/login?error=oauth_failed")
-    otp = await create_otp(jwt_token)
-    return RedirectResponse(url=f"/admin/auth/callback?otp={otp}")
+    base = settings.frontend_base_url.rstrip("/")
+    return f"{base}{path}" if base else path

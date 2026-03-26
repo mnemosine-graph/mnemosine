@@ -5,12 +5,17 @@ from collections.abc import AsyncGenerator
 from typing import Any
 
 import structlog
-from fastapi import Depends
+from fastapi import Depends, Response
+from fastapi.responses import RedirectResponse
 from fastapi_users import BaseUserManager, FastAPIUsers, UUIDIDMixin
 from fastapi_users.authentication import AuthenticationBackend, BearerTransport, JWTStrategy
+from fastapi_users.authentication.transport import TransportLogoutNotSupportedError
+from fastapi_users.authentication.transport.base import Transport
 from fastapi_users.db import SQLAlchemyUserDatabase
+from fastapi_users.openapi import OpenAPIResponseType
 from httpx_oauth.clients.github import GitHubOAuth2
 from httpx_oauth.clients.google import GoogleOAuth2
+from httpx_oauth.exceptions import GetIdEmailError
 from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -94,17 +99,75 @@ def get_jwt_strategy() -> JWTStrategy:
     return JWTStrategy(secret=settings.jwt_secret, lifetime_seconds=settings.jwt_expiry_seconds)
 
 
-# Auth backend
-bearer_transport = BearerTransport(tokenUrl="auth/token")
+class OTPRedirectTransport(Transport):
+    """Transport that wraps the JWT in a Redis OTP and redirects the browser to the SPA.
+
+    Used exclusively for the OAuth2 flow. After fastapi-users verifies the OAuth
+    callback and mints a JWT, this transport:
+      1. Stores the JWT in Redis under a short-lived one-time token (OTP).
+      2. Redirects the browser to <frontend>/admin/auth/callback?otp=<code>.
+    The SPA then exchanges the OTP for the JWT via POST /auth/token, so the JWT
+    never appears in the browser URL or history.
+    """
+
+    # fastapi-users requires a scheme attribute for OpenAPI security docs.
+    # We reuse BearerTransport's OAuth2 scheme (read-only; not used for OAuth login flow).
+    scheme = BearerTransport(tokenUrl="auth/token").scheme
+
+    async def get_login_response(self, token: str) -> Response:
+        """Create OTP in Redis and redirect browser to SPA callback URL."""
+        from mnemosine.api.routers.auth import _spa_url, create_otp
+
+        otp = await create_otp(token)
+        return RedirectResponse(url=_spa_url(f"/admin/auth/callback?otp={otp}"))
+
+    async def get_logout_response(self) -> Response:
+        """Logout not applicable for the OAuth redirect transport."""
+        raise TransportLogoutNotSupportedError
+
+    @staticmethod
+    def get_openapi_login_responses_success() -> OpenAPIResponseType:
+        return {}
+
+    @staticmethod
+    def get_openapi_logout_responses_success() -> OpenAPIResponseType:
+        return {}
+
+
+# Auth backend — used exclusively for the OAuth2 social-login flow.
+# Regular API access uses X-API-Key / X-Master-Key headers (see deps.py).
 auth_backend = AuthenticationBackend(
     name="jwt",
-    transport=bearer_transport,
+    transport=OTPRedirectTransport(),
     get_strategy=get_jwt_strategy,
 )
 
+class _GoogleOIDC(GoogleOAuth2):
+    """GoogleOAuth2 that uses the standard OIDC userinfo endpoint.
+
+    httpx_oauth v0.16+ switched to the Google People API
+    (people.googleapis.com/v1/people/me) which must be explicitly enabled in
+    Google Cloud Console. This subclass overrides get_id_email to call the
+    standard OpenID Connect userinfo endpoint instead — no extra API setup
+    required, and the response is the same as any OIDC provider.
+    """
+
+    async def get_id_email(self, token: str) -> tuple[str, str | None]:
+        """Return (sub, email) from the OIDC userinfo endpoint."""
+        async with self.get_httpx_client() as client:
+            response = await client.get(
+                "https://openidconnect.googleapis.com/v1/userinfo",
+                headers={**self.request_headers, "Authorization": f"Bearer {token}"},
+            )
+        if response.status_code >= 400:
+            raise GetIdEmailError(response=response)
+        data: dict[str, Any] = response.json()
+        return data["sub"], data.get("email")
+
+
 # OAuth clients — only created if credentials are configured
-google_oauth_client: GoogleOAuth2 | None = (
-    GoogleOAuth2(settings.google_client_id, settings.google_client_secret)
+google_oauth_client: _GoogleOIDC | None = (
+    _GoogleOIDC(settings.google_client_id, settings.google_client_secret)
     if settings.google_client_id
     else None
 )

@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     # OTP TTL (seconds) for post-OAuth token exchange
     otp_ttl_seconds: int = 30
 
+    # Frontend base URL — leave empty in production (same-origin redirect).
+    # In development set to the Vite dev server URL, e.g. http://localhost:3000
+    frontend_base_url: str = ""
+
     # Free tier limits
     free_tier_max_graphs: int = 3
     free_tier_max_api_keys: int = 5

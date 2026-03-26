@@ -6,7 +6,7 @@ from pathlib import Path
 
 import structlog
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from mnemosine.api.routers import (
@@ -68,7 +68,6 @@ if google_oauth_client is not None:
             google_oauth_client,
             auth_backend,
             settings.jwt_secret,
-            redirect_url="/auth/google/wrap",
             associate_by_email=True,
             is_verified_by_default=True,
         ),
@@ -82,13 +81,18 @@ if github_oauth_client is not None:
             github_oauth_client,
             auth_backend,
             settings.jwt_secret,
-            redirect_url="/auth/github/wrap",
             associate_by_email=True,
             is_verified_by_default=True,
         ),
         prefix="/auth/github",
         tags=["auth"],
     )
+
+
+@app.get("/")
+async def root_redirect() -> RedirectResponse:
+    """Redirect root to admin UI."""
+    return RedirectResponse(url="/admin")
 
 
 @app.get("/health")
